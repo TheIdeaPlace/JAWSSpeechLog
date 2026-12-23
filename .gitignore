@@ -4,3 +4,5 @@ release/*
 # Local dev history. Stays on this machine, never pushed.
 builds/
 history/
+# Scratch build files. Never committed.
+.build-tmp/

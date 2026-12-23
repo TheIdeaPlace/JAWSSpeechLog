@@ -5,12 +5,11 @@ namespace SpeechLogViewer;
 // One line of speech from the log, with the time and program it was said under.
 public sealed record LogEntry(string Time, string App, string Text, bool IsMarker);
 
-public static partial class LogParser
+public static class LogParser
 {
     // A section header: "=== 07:04 Code.exe". The program part can hold spaces,
     // because Store apps are logged under their window title.
-    [GeneratedRegex(@"^=== (\d{1,2}:\d{2}) (.+)$")]
-    private static partial Regex SectionHeader();
+    private static readonly Regex SectionHeader = new(@"^=== (\d{1,2}:\d{2}) (.+)$", RegexOptions.Compiled);
 
     // Parses raw log lines. Blank lines are skipped, since they would only be
     // silent stops when arrowing through the entries.
@@ -30,7 +29,7 @@ public static partial class LogParser
 
             if (line.StartsWith("=== ", StringComparison.Ordinal))
             {
-                var header = SectionHeader().Match(line);
+                var header = SectionHeader.Match(line);
                 if (header.Success)
                 {
                     time = header.Groups[1].Value;

@@ -31,8 +31,8 @@ JAWS restart. Press Insert+Space, then Alt+Shift+H to open today's log.
 TO READ THE LOGS
 
 Open the logs in any text editor, or use the dedicated log viewer included in
-the zip file. The viewer opens today's log on its own. It needs the .NET 10
-runtime, a free download from Microsoft.
+the zip file. The viewer runs on any Windows 10 or 11 PC, with nothing extra
+to install, and opens today's log on its own.
 
 The Apps list holds All speech plus each program that spoke, with entry
 counts. Pick one to see only its lines, and press Enter on one to jump to its

@@ -23,9 +23,9 @@ A password can reach the log if JAWS speaks it. Pause before typing one.
 ## Viewer
 
 Open the logs in any text editor, or use the dedicated log viewer. Run
-`SpeechLogViewer.exe` from the release folder (or build it with `viewer\Build.cmd`; it
-needs the .NET 10 SDK to build and the .NET 10 runtime to run). It opens today's log on its
-own. The Apps list holds All speech plus each program that spoke, with entry counts; picking
+`SpeechLogViewer.exe` from the release folder (or build it with `viewer\Build.cmd`, which
+needs the .NET SDK). It runs on any Windows 10 or 11 PC, with nothing extra to install,
+and opens today's log on its own. The Apps list holds All speech plus each program that spoke, with entry counts; picking
 one shows only its entries, and Enter on one jumps to its speech. The Speech list holds one
 row per line: the speech, then the program, then the time. The View menu sorts the Apps list
 alphabetically or by message count. Keys: Tab moves between the lists, Ctrl+O opens another

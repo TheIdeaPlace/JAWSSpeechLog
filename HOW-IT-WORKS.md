@@ -26,7 +26,8 @@ a second and append whatever is new to the day's file. They never clear the hist
 ## The log files
 
 One UTF-16 text file per day in `%LOCALAPPDATA%\JAWS Speech Log`, named `yyyy-MM-dd.txt`.
-They stay in local app data because Documents may be copied to OneDrive. A section looks
+They stay in local app data because Documents may be copied to OneDrive. They are plain text,
+so any text editor reads them. A section looks
 like this:
 
 ```text
@@ -60,8 +61,10 @@ lost.
 
 A WPF app in `viewer\`, built with `viewer\Build.cmd` into one `SpeechLogViewer.exe` (it
 needs the .NET 10 runtime). It parses the day's file into entries stamped with time and
-program, skipping blank lines. The Apps list filters the Speech list; Enter on a program
-jumps to its speech. `viewer\SpeechLogViewer.Tests` holds the parser tests (`dotnet test`).
+program, skipping blank lines, and shows them as two lists: Apps holds All speech plus each
+program that spoke, with entry counts, and picking one shows only its lines; Enter on a
+program jumps to its speech. The View menu sorts the Apps list alphabetically or by message
+count. `viewer\SpeechLogViewer.Tests` holds the parser tests (`dotnet test`).
 
 ## Decisions
 

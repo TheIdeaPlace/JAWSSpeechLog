@@ -30,7 +30,8 @@ JAWS restart. Press Insert+Space, then Alt+Shift+H to open today's log.
 
 TO READ THE LOGS
 
-Run SpeechLogViewer.exe. It opens today's log on its own. It needs the .NET 10
+Open the logs in any text editor, or use the dedicated log viewer included in
+the zip file. The viewer opens today's log on its own. It needs the .NET 10
 runtime, a free download from Microsoft.
 
 The Apps list holds All speech plus each program that spoke, with entry

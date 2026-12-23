@@ -1,0 +1,100 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write   # attach the zip to the draft release
+  id-token: write   # the OIDC token azure/login exchanges for Azure credentials, for signing
+
+jobs:
+  package:
+    runs-on: windows-latest
+    # Runs in the `azure-signing` environment so the OIDC token's subject is
+    # repo:TheIdeaPlace@340125137/JAWSSpeechLog@1507902179:environment:azure-signing, which is
+    # what the Azure federated credential trusts - the tenant does not accept wildcard tag
+    # subjects. It is only there to match that claim: add no protection rules to it, or every
+    # run will wait for approval. Signing itself still happens only on v* tags, below.
+    environment: azure-signing
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      # Never ship a build the tests have not passed.
+      - name: Test
+        run: dotnet test viewer/SpeechLogViewer.slnx --configuration Release
+
+      - name: Build the viewer
+        shell: pwsh
+        run: |
+          ./viewer/Build.cmd
+          if ($LASTEXITCODE -ne 0) { throw 'viewer/Build.cmd failed.' }
+
+      # --- Code signing (Azure Artifact Signing via GitHub OIDC) -------------------------------
+      # No certificate or long-lived secret is stored: azure/login trades this run's OIDC token
+      # for Azure credentials. The same signing account and certificate profile as the other
+      # apps. Tags only, so a manual run produces an unsigned build for trying things out. The
+      # JAWS scripts are not signed.
+      - name: Azure login (code signing)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Sign the viewer
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: azure/artifact-signing-action@v2.0.0
+        with:
+          endpoint: https://eus.codesigning.azure.net/
+          signing-account-name: kellylford
+          certificate-profile-name: kellyford-public
+          files-folder: ${{ github.workspace }}/viewer/dist
+          files-folder-filter: exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      # A tag must never publish an unsigned program.
+      - name: Check the viewer is signed
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $sig = Get-AuthenticodeSignature viewer/dist/SpeechLogViewer.exe
+          Write-Host "$($sig.Status)  $($sig.SignerCertificate.Subject)"
+          if ($sig.Status -ne 'Valid') { throw 'SpeechLogViewer.exe is not signed.' }
+
+      - name: Zip the release files
+        shell: pwsh
+        env:
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if ($env:REF -like 'refs/tags/v*') { $zip = "JAWSSpeechLog-$($env:REF_NAME.TrimStart('v')).zip" }
+          else { $zip = 'JAWSSpeechLog-manual.zip' }
+          New-Item -ItemType Directory artifacts -Force | Out-Null
+          Compress-Archive -Path viewer/dist/SpeechLogViewer.exe, src/*, release/ReadMe.txt -DestinationPath "artifacts/$zip"
+
+      - name: Upload artefact
+        uses: actions/upload-artifact@v7
+        with:
+          name: speechlog-packages
+          path: artifacts/*.zip
+
+      # Draft, not published: the download wants a check before anyone installs it, and the
+      # release notes want reading before they go out.
+      - name: Attach to the draft release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v3
+        with:
+          draft: true
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+          files: artifacts/*.zip

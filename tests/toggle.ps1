@@ -1,0 +1,1 @@
+$null=(New-Object -ComObject FreedomSci.JawsApi).RunScript('ToggleSpeechLog'); Start-Sleep 2; "paused file: $(Test-Path "$env:LOCALAPPDATA\JAWS Speech Log\paused")"

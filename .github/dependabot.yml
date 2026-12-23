@@ -1,0 +1,22 @@
+version: 2
+updates:
+  # One group for everything: the app itself has no packages, only the test
+  # project does, so nothing here changes what a screen reader hears.
+  - package-ecosystem: nuget
+    directory: /viewer
+    schedule:
+      interval: weekly
+    groups:
+      all:
+        patterns: ["*"]
+    commit-message:
+      prefix: deps
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci

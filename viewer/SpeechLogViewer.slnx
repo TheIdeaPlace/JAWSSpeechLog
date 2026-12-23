@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="SpeechLogViewer.Tests/SpeechLogViewer.Tests.csproj" />
+  <Project Path="SpeechLogViewer/SpeechLogViewer.csproj" />
+</Solution>

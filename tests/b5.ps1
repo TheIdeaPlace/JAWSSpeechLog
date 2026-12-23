@@ -1,0 +1,1 @@
+& C:\vmtest\apps\speechlog4\Install.ps1 -Uninstall; "paused file after uninstall: $(Test-Path "$env:LOCALAPPDATA\JAWS Speech Log\paused")"

@@ -1,0 +1,51 @@
+# JAWS speech log
+
+Saves what JAWS says as plain text, one file per day, with no 500-line limit. It is a small
+set of scripts for JAWS 2027, plus a viewer app for reading the logs. No audio is recorded.
+
+A password can reach the log if JAWS speaks it. Pause before typing one.
+
+## Install
+
+- Run `src\Install.cmd` (or `Install.cmd` from the release folder), then restart JAWS.
+  `src\Uninstall.cmd` removes it. For another JAWS version, pass `-Version`, such as
+  `Install.cmd -Version 2026`.
+- The installer only touches your own JAWS settings. It keeps a backup while it works, and
+  puts every file back if any step fails.
+
+## Every day
+
+- Logging runs whenever JAWS runs, unless paused.
+- **Pause or resume:** Insert+Space, then Alt+H. A pause lasts through a JAWS restart.
+- **Open today's log:** Insert+Space, then Alt+Shift+H.
+- **Logs:** `%LOCALAPPDATA%\JAWS Speech Log`, one plain text file per day.
+
+## Viewer
+
+Run `SpeechLogViewer.exe` from the release folder (or build it with `viewer\Build.cmd`; it
+needs the .NET 10 SDK to build and the .NET 10 runtime to run). It opens today's log on its
+own. The Apps list holds All speech plus each program that spoke, with entry counts; picking
+one shows only its entries, and Enter on one jumps to its speech. The Speech list holds one
+row per line: the speech, then the program, then the time. The View menu sorts the Apps list
+alphabetically or by message count. Keys: Tab moves between the lists, Ctrl+O opens another
+day's file, F5 reloads. Blank lines are left out, since they would only be silent stops.
+
+## Release folder
+
+`Make-Release.cmd` builds the viewer and copies it with the scripts and a ReadMe note into
+`release\`. Zip that folder to share it.
+
+## How it works
+
+`HOW-IT-WORKS.md` explains the scripts, the log format, the viewer, and the known limits.
+
+## What is here
+
+| Folder | What |
+|---|---|
+| `src` | The JAWS scripts and installer |
+| `viewer` | The viewer app source (`SpeechLogViewer.slnx`), its tests, and `Build.cmd` |
+| `tests` | The script test suite. `round11.ps1` runs the whole suite in a test VM with JAWS 2027. It needs vmtest: set `VMTEST_PS1` to `vmtest.ps1`, and `VMTEST_CWD` to the folder it runs from |
+| `builds` | Copies of test builds 1 to 3, with their guides, evidence and acceptance results |
+| `history` | Every working file from development, including early versions and one-off checks |
+| `release` | What `Make-Release.cmd` assembles: the scripts, the viewer, and the ReadMe note |

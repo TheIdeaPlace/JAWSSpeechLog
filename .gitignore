@@ -1,0 +1,6 @@
+# Make-Release.cmd fills release/; only ReadMe.txt is source.
+release/*
+!release/ReadMe.txt
+# Local dev history. Stays on this machine, never pushed.
+builds/
+history/

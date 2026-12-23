@@ -1,0 +1,11 @@
+:script ToggleSpeechLog
+:DisplayName Pause or Resume Speech Log
+:Synopsis Pauses or resumes the speech log.
+:Description Pauses or resumes the speech log. Speech while the log is paused is not saved.
+:Category Speech History
+
+:script OpenSpeechLog
+:DisplayName Open Speech Log
+:Synopsis Opens today's speech log.
+:Description Opens today's speech log in Notepad.
+:Category Speech History

@@ -216,30 +216,39 @@ endIf
 endFunction
 
 ; Carries on a pause from before JAWS restarted. Scripts can't see files while Windows is locked, so if
-; JAWS starts then, this waits, and nothing is written until it has looked.
-void function SpeechLogCheckPause()
+; JAWS starts then, this waits. True once it has looked. Nothing is written before that.
+int function SpeechLogCheckPause()
 var object fso
-if SpeechLog_PauseChecked || IsSecureDesktop() then
-	return
+if SpeechLog_PauseChecked then
+	return true
+endIf
+if IsSecureDesktop() then
+	return false
+endIf
+fso = SpeechLogGetFileSystem()
+if !fso then
+	return false
 endIf
 SpeechLog_PauseChecked = true
-fso = SpeechLogGetFileSystem()
 if fso.FileExists(SpeechLogGetPausedFile()) then
 	SpeechLog_Paused = true
 	SpeechLog_Pending = ""
+	SpeechLog_LastStamp = ""
 	SayMessage(ot_status, "Speech log paused")
 endIf
+return true
 endFunction
 
 ; Writes what is waiting. After a failure it stays waiting, and is tried again.
 void function SpeechLogFlush()
+var int ready, int saved
 ; JAWS doesn't let scripts write files while Windows is locked or at an administrator prompt. That isn't a
 ; failure: the text waits until it's over.
 if IsSecureDesktop() then
 	return
 endIf
-SpeechLogCheckPause()
-if !StringLength(SpeechLog_Pending) then
+ready = SpeechLogCheckPause()
+if ready && !StringLength(SpeechLog_Pending) then
 	return
 endIf
 ; After the warning, try only every five seconds or so.
@@ -249,7 +258,10 @@ if SpeechLog_Failures > SpeechLog_FailuresBeforeWarning
 	return
 endIf
 ; The cleaning comes last: joining strings can leave a null character at the end, and it removes that.
-if SpeechLogWrite(SpeechLogPlainText(SpeechLog_Pending)) then
+if ready then
+	saved = SpeechLogWrite(SpeechLogPlainText(SpeechLog_Pending))
+endIf
+if saved then
 	SpeechLog_Pending = ""
 	SpeechLog_Failures = 0
 	return
@@ -289,8 +301,21 @@ endIf
 SpeechLogSchedule()
 endFunction
 
+; Files can't be reached while Windows is locked, so the keys can't do what they say.
+int function SpeechLogKeysBlocked()
+if !IsSecureDesktop() then
+	return false
+endIf
+SayMessage(ot_error, "The speech log keys don't work while Windows is locked")
+return true
+endFunction
+
 script ToggleSpeechLog()
 var object fso, object file
+if SpeechLogKeysBlocked() then
+	return
+endIf
+SpeechLogCheckPause()
 fso = SpeechLogGetFileSystem()
 if SpeechLog_Paused then
 	if fso.FileExists(SpeechLogGetPausedFile()) then
@@ -320,6 +345,9 @@ endScript
 
 script OpenSpeechLog()
 var object fso
+if SpeechLogKeysBlocked() then
+	return
+endIf
 SpeechLogPoll()
 fso = SpeechLogGetFileSystem()
 if fso.FileExists(SpeechLogGetFile()) then

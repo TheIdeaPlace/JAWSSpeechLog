@@ -16,5 +16,5 @@ Start-ScheduledTask relog; Start-Sleep 9
 $x=(Raw).Substring($n); $want=if($Paused){0}else{3}
 "start while locked, paused $Paused`: locked lines $([regex]::Matches($x,"start $id locked").Count) (want $want), after lines $([regex]::Matches($x,"start $id after").Count) (want $want), warnings $([regex]::Matches($x,"speech log can't be saved").Count) (want 0)"
 $x
+if($Paused){ $null=$j.RunScript('ToggleSpeechLog'); Start-Sleep 3; $null=$j.SayString("start $id resumed",$false); Start-Sleep 2; "resumed and logging (want 1): $([regex]::Matches((Raw),"start $id resumed").Count), paused file left (want False): $(Test-Path "$dir\paused")" }
 Remove-Item "$dir\paused" -ErrorAction SilentlyContinue
-if($Paused){ Get-Process jfw -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2; Start-Process $jfw; Start-Sleep 30 }

@@ -42,7 +42,8 @@ Release notes 0.1.0.md - Visual Studio Code
 2026-12-22.txt - Notepad
 ```
 
-A line of `=== Speech History was cleared` means the history was emptied, so what follows may
+A line of `=== Speech History was cleared` means the history was emptied, which JAWS does itself
+when Windows locks, unlocks, disconnects or reconnects. So what follows may
 repeat or skip a line. A line of `=== Speech History was cleared, or lines were missed here`
 means the same, or that more than 500 lines arrived within a fifth of a second and some were
 lost.
@@ -62,7 +63,8 @@ lost.
   Explorer the window did not come to the front.
 - Pausing writes a file named `paused` in the log folder, so a pause outlasts a JAWS restart.
   What is said while paused is never logged. If JAWS starts while Windows is locked, it can't
-  see that file yet, so nothing is written until it has looked.
+  see that file yet, so nothing is written until it has looked. The keys decline while Windows
+  is locked, because they couldn't save the pause.
 
 ## Viewer
 
@@ -83,6 +85,7 @@ count. `viewer\SpeechLogViewer.Tests` holds the parser tests (`dotnet test`).
 
 ## Known limits
 
+- Text waiting while Windows is locked past midnight is saved in the new day's file.
 - JAWS empties its Speech History when Windows locks, unlocks, disconnects or reconnects. A line
   spoken in the last fifth of a second before that can be missed.
 - If JAWS restarts in a filled-in password box, it can speak the whole password.

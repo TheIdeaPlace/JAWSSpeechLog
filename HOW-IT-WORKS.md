@@ -64,7 +64,7 @@ lost.
 - Pausing writes a file named `paused` in the log folder, so a pause outlasts a JAWS restart.
   What is said while paused is never logged. If JAWS starts while Windows is locked, it can't
   see that file yet, so nothing is written until it has looked. The keys decline while Windows
-  is locked, because they couldn't save the pause.
+  is locked or at an administrator prompt, because they couldn't save the pause.
 
 ## Viewer
 

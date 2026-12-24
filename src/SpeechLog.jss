@@ -230,6 +230,7 @@ if !fso then
 	return false
 endIf
 SpeechLog_PauseChecked = true
+SpeechLog_Failures = 0
 if fso.FileExists(SpeechLogGetPausedFile()) then
 	SpeechLog_Paused = true
 	SpeechLog_Pending = ""
@@ -301,12 +302,12 @@ endIf
 SpeechLogSchedule()
 endFunction
 
-; Files can't be reached while Windows is locked, so the keys can't do what they say.
+; Files can't be reached while Windows is locked or at an administrator prompt, so the keys can't do what they say.
 int function SpeechLogKeysBlocked()
 if !IsSecureDesktop() then
 	return false
 endIf
-SayMessage(ot_error, "The speech log keys don't work while Windows is locked")
+SayMessage(ot_error, "The speech log keys don't work while Windows is locked or at an administrator prompt")
 return true
 endFunction
 
@@ -350,6 +351,10 @@ if SpeechLogKeysBlocked() then
 endIf
 SpeechLogPoll()
 fso = SpeechLogGetFileSystem()
+if !fso then
+	SayMessage(ot_error, "The speech log can't be opened right now")
+	return
+endIf
 if fso.FileExists(SpeechLogGetFile()) then
 	; Started directly: through File Explorer it does not come to the front.
 	Run("notepad.exe \"" + SpeechLogGetFile() + "\"")

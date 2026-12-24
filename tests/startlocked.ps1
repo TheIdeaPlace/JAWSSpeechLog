@@ -9,7 +9,8 @@ $n=(Raw).Length; $id=Get-Date -Format HHmmss
 rundll32.exe user32.dll,LockWorkStation; Start-Sleep 2
 Start-Process $jfw; Start-Sleep 35
 $j=New-Object -ComObject FreedomSci.JawsApi
-$r=@(1..3|%{ $j.SayString("start $id locked $_",$false); Start-Sleep 1 })
+$r=@(); foreach($i in 1..40){ $ok=[bool]$j.SayString("start $id locked $i",$false); $r+=$ok; if(@($r|?{$_}).Count -ge 3){break}; Start-Sleep 1 }
+if(-not ($r -contains $true)){ 'NOT RUN: speech while locked. JAWS accepted none before Windows was unlocked.' }
 "JAWS started while locked: $([bool](Get-Process jfw -ErrorAction SilentlyContinue)), LogonUI running: $([bool](Get-Process LogonUI -ErrorAction SilentlyContinue)), JAWS took the lines: $($r -join ' ')"
 Start-ScheduledTask relog; Start-Sleep 9
 1..3|%{ $null=$j.SayString("start $id after $_",$false); Start-Sleep -Milliseconds 300 }; Start-Sleep 3

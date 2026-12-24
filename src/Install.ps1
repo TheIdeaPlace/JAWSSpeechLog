@@ -98,7 +98,10 @@ try {
     $left = @()
     foreach ($f in $touched) {
         try {
-            if ($had -contains $f) { Copy-Item (Join-Path $backup (Split-Path $f -Leaf)) $f -Force -ErrorAction Stop }
+            $kept = Join-Path $backup (Split-Path $f -Leaf)
+            # A file that was never changed needs nothing, even if another program has it locked.
+            if ($had -contains $f -and (Test-Path $f) -and [Convert]::ToBase64String([IO.File]::ReadAllBytes($f)) -ceq [Convert]::ToBase64String([IO.File]::ReadAllBytes($kept))) { continue }
+            if ($had -contains $f) { Copy-Item $kept $f -Force -ErrorAction Stop }
             elseif (Test-Path $f) { Remove-Item $f -ErrorAction Stop }
         } catch { $left += $f }
     }

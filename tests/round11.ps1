@@ -34,7 +34,7 @@ VT run 'powershell -STA -NoProfile -ExecutionPolicy Bypass -File C:\vmtest\files
 VT run -ScriptFile "$S\apps.ps1" -Timeout 80
 }
 if ($Part -ne 'core') {
-# Windows locked and disconnected: nothing lost, and no warning.
+# Windows locked and disconnected: no warning, and what is said is saved, except a line right at the switch.
 VT run 'powershell -STA -NoProfile -ExecutionPolicy Bypass -File C:\vmtest\files\lock.ps1 -How lock' -Elevated -Timeout 90
 VT run 'powershell -STA -NoProfile -ExecutionPolicy Bypass -File C:\vmtest\files\lock.ps1 -How disconnect' -Elevated -Timeout 90
 VT run 'powershell -STA -NoProfile -ExecutionPolicy Bypass -File C:\vmtest\files\lock.ps1 -How disconnect -FileLocked' -Elevated -Timeout 120

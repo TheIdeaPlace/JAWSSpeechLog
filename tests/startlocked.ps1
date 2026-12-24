@@ -1,0 +1,20 @@
+# IN the VM, elevated, -STA, after lock.ps1 (it makes the relog task). Starts JAWS while Windows is locked.
+# With -Paused, the log was paused before: that has to hold. Without it, what is said has to be saved.
+param([switch]$Paused)
+$dir="$env:LOCALAPPDATA\JAWS Speech Log"; $log="$dir\{0:yyyy-MM-dd}.txt" -f (Get-Date); $jfw='C:\Program Files\Freedom Scientific\JAWS\2027\jfw.exe'
+function Raw { if(Test-Path $log){$fs=[IO.File]::Open($log,'Open','Read','ReadWrite,Delete');$r=New-Object IO.StreamReader $fs;$r.ReadToEnd();$r.Dispose()}else{''} }
+Get-Process jfw -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 3
+if($Paused){ $null=New-Item "$dir\paused" -ItemType File -Force } else { Remove-Item "$dir\paused" -ErrorAction SilentlyContinue }
+$n=(Raw).Length; $id=Get-Date -Format HHmmss
+rundll32.exe user32.dll,LockWorkStation; Start-Sleep 2
+Start-Process $jfw; Start-Sleep 35
+$j=New-Object -ComObject FreedomSci.JawsApi
+$r=@(1..3|%{ $j.SayString("start $id locked $_",$false); Start-Sleep 1 })
+"JAWS started while locked: $([bool](Get-Process jfw -ErrorAction SilentlyContinue)), LogonUI running: $([bool](Get-Process LogonUI -ErrorAction SilentlyContinue)), JAWS took the lines: $($r -join ' ')"
+Start-ScheduledTask relog; Start-Sleep 9
+1..3|%{ $null=$j.SayString("start $id after $_",$false); Start-Sleep -Milliseconds 300 }; Start-Sleep 3
+$x=(Raw).Substring($n); $want=if($Paused){0}else{3}
+"start while locked, paused $Paused`: locked lines $([regex]::Matches($x,"start $id locked").Count) (want $want), after lines $([regex]::Matches($x,"start $id after").Count) (want $want), warnings $([regex]::Matches($x,"speech log can't be saved").Count) (want 0)"
+$x
+Remove-Item "$dir\paused" -ErrorAction SilentlyContinue
+if($Paused){ Get-Process jfw -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2; Start-Process $jfw; Start-Sleep 30 }

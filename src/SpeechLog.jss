@@ -15,6 +15,7 @@ const
 globals
 	int SpeechLog_Timer,
 	int SpeechLog_Loaded,
+	int SpeechLog_PauseChecked,
 	int SpeechLog_Paused,
 	int SpeechLog_Failures,
 	string SpeechLog_Previous,
@@ -214,8 +215,30 @@ if !SpeechLogIsBreak(StringRight(added, 1)) then
 endIf
 endFunction
 
+; Carries on a pause from before JAWS restarted. Scripts can't see files while Windows is locked, so if
+; JAWS starts then, this waits, and nothing is written until it has looked.
+void function SpeechLogCheckPause()
+var object fso
+if SpeechLog_PauseChecked || IsSecureDesktop() then
+	return
+endIf
+SpeechLog_PauseChecked = true
+fso = SpeechLogGetFileSystem()
+if fso.FileExists(SpeechLogGetPausedFile()) then
+	SpeechLog_Paused = true
+	SpeechLog_Pending = ""
+	SayMessage(ot_status, "Speech log paused")
+endIf
+endFunction
+
 ; Writes what is waiting. After a failure it stays waiting, and is tried again.
 void function SpeechLogFlush()
+; JAWS doesn't let scripts write files while Windows is locked or at an administrator prompt. That isn't a
+; failure: the text waits until it's over.
+if IsSecureDesktop() then
+	return
+endIf
+SpeechLogCheckPause()
 if !StringLength(SpeechLog_Pending) then
 	return
 endIf
@@ -254,16 +277,12 @@ endFunction
 
 ; Runs when JAWS starts and whenever its scripts are loaded again, so it always restarts the timer.
 void function AutoStartEvent()
-var object fso
 if !SpeechLog_Loaded then
 	SpeechLog_Loaded = true
-	fso = SpeechLogGetFileSystem()
-	SpeechLog_Paused = fso.FileExists(SpeechLogGetPausedFile())
 	; Whatever is in the history already was logged before, or was said while paused.
 	SpeechLog_Previous = SpeechLogReadHistory()
-	if SpeechLog_Paused then
-		SayMessage(ot_status, "Speech log paused")
-	elIf !SpeechLogHistoryIsOn() then
+	SpeechLogCheckPause()
+	if !SpeechLog_Paused && !SpeechLogHistoryIsOn() then
 		SayMessage(ot_error, "The speech log needs Speech History, which is off in JAWS settings")
 	endIf
 endIf

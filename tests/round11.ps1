@@ -12,6 +12,8 @@ VT run -ScriptFile "$S\inst4.ps1" -Timeout 200
 VT push "$S\b2.ps1"
 VT push "$S\apps.ps1"
 VT push "$S\clearlog.ps1"
+VT push "$S\lock.ps1"
+VT push "$S\startlocked.ps1"
 VT run 'shutdown /r /t 3' -Elevated
 Start-Sleep 60
 for ($i=0;$i -lt 15;$i++) { $null = VT windows; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep 10 }
@@ -27,5 +29,10 @@ VT launch 'C:\Program Files\Freedom Scientific\JAWS\2027\jfw.exe'
 Start-Sleep 45
 VT run 'powershell -STA -NoProfile -ExecutionPolicy Bypass -File C:\vmtest\files\b2.ps1 -Part 2' -Timeout 60
 VT run -ScriptFile "$S\apps.ps1" -Timeout 80
+# Windows locked and disconnected: nothing lost, and no warning.
+VT run 'powershell -STA -NoProfile -ExecutionPolicy Bypass -File C:\vmtest\files\lock.ps1 -How lock' -Elevated -Timeout 90
+VT run 'powershell -STA -NoProfile -ExecutionPolicy Bypass -File C:\vmtest\files\lock.ps1 -How disconnect' -Elevated -Timeout 90
+VT run 'powershell -STA -NoProfile -ExecutionPolicy Bypass -File C:\vmtest\files\startlocked.ps1 -Paused' -Elevated -Timeout 150
+VT run 'powershell -STA -NoProfile -ExecutionPolicy Bypass -File C:\vmtest\files\startlocked.ps1' -Elevated -Timeout 150
 VT run -ScriptFile "$S\toggle.ps1" -Elevated -Timeout 40
 VT run -ScriptFile "$S\b5.ps1" -Timeout 60

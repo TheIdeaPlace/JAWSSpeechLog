@@ -1,4 +1,4 @@
-JAWS Speech Log, version 0.1.0.
+JAWS Speech Log, version 0.1.1.
 
 At times I need more than the 500 lines of JAWS speech history. With
 information coming at me from so many places these days, I also figured that

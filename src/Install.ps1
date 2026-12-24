@@ -52,6 +52,12 @@ try {
             $text = Remove-Lines $r.Text $useLine
             if ($text -ceq (Read-Text "$shared\myExtensions.jss").Text) { Remove-Item $ext, $extBin -ErrorAction SilentlyContinue }
             elseif ($text -cne $r.Text) { Write-Text $ext $text $r.Encoding; Compile 'myExtensions' }
+        } elseif ((Test-Path $extBin) -and [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($extBin)) -match 'SpeechLog\.jsb') {
+            # Its source is gone, and JAWS shows an error if it still asks for the speech log. It's kept, since it
+            # could hold other scripts too.
+            $aside = "myExtensions.jsb.before-removal-$(Get-Date -Format 'yyyy-MM-dd-HHmmss')"
+            Rename-Item $extBin $aside
+            "myExtensions.jsb still loaded the speech log and has no source file, so it was renamed to $aside in $dst."
         }
         if (Test-Path $jkm) {
             $r = Read-Text $jkm

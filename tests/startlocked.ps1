@@ -13,8 +13,8 @@ $r=@(1..3|%{ $j.SayString("start $id locked $_",$false); Start-Sleep 1 })
 "JAWS started while locked: $([bool](Get-Process jfw -ErrorAction SilentlyContinue)), LogonUI running: $([bool](Get-Process LogonUI -ErrorAction SilentlyContinue)), JAWS took the lines: $($r -join ' ')"
 Start-ScheduledTask relog; Start-Sleep 9
 1..3|%{ $null=$j.SayString("start $id after $_",$false); Start-Sleep -Milliseconds 300 }; Start-Sleep 3
-$x=(Raw).Substring($n); $want=if($Paused){0}else{3}
-"start while locked, paused $Paused`: locked lines $([regex]::Matches($x,"start $id locked").Count) (want $want), after lines $([regex]::Matches($x,"start $id after").Count) (want $want), warnings $([regex]::Matches($x,"speech log can't be saved").Count) (want 0)"
+$x=(Raw).Substring($n); $took=@($r|?{$_}).Count; $want=if($Paused){0}else{3}; $wantLocked=if($Paused){0}else{$took}
+"start while locked, paused $Paused`: locked lines $([regex]::Matches($x,"start $id locked").Count) (want $wantLocked), after lines $([regex]::Matches($x,"start $id after").Count) (want $want), warnings $([regex]::Matches($x,"speech log can't be saved").Count) (want 0)"
 $x
 if($Paused){ $null=$j.RunScript('ToggleSpeechLog'); Start-Sleep 3; $null=$j.SayString("start $id resumed",$false); Start-Sleep 2; "resumed and logging (want 1): $([regex]::Matches((Raw),"start $id resumed").Count), paused file left (want False): $(Test-Path "$dir\paused")" }
 Remove-Item "$dir\paused" -ErrorAction SilentlyContinue

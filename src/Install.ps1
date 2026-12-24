@@ -102,7 +102,7 @@ try {
             elseif (Test-Path $f) { Remove-Item $f -ErrorAction Stop }
         } catch { $left += $f }
     }
-    if ($aside -and -not $left) { Remove-Item "$dst\$aside" -ErrorAction SilentlyContinue }
+    if ($aside -and $left -notcontains $extBin) { Remove-Item "$dst\$aside" -ErrorAction SilentlyContinue }
     if ($left) { Write-Host "$why These files could not be put back: $($left -join ', '). Your originals are in $backup" }
     else { Write-Host "Nothing was changed. $why" }
     exit 1

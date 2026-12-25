@@ -86,6 +86,9 @@ count. `viewer\SpeechLogViewer.Tests` holds the parser tests (`dotnet test`).
 ## Known limits
 
 - Text waiting while Windows is locked past midnight is saved in the new day's file.
+- Windows runs a second JAWS, as SYSTEM, for the lock screen, sign-in screen and administrator
+  prompts. The speech log isn't installed for that one, so what it reads there is never logged,
+  and the speech log keys do nothing there. What the user's own JAWS says meanwhile is logged.
 - JAWS empties its Speech History when Windows locks, unlocks, disconnects or reconnects. A line
   spoken in the last fifth of a second before that can be missed.
 - If JAWS restarts in a filled-in password box, it can speak the whole password.

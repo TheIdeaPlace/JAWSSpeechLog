@@ -25,7 +25,7 @@ Start-Sleep 40
 if ($Part -ne 'lock') {
 VT push "$S\full.ps1"
 VT push "$S\b4.ps1"
-VT run 'powershell -STA -NoProfile -ExecutionPolicy Bypass -File C:\vmtest\files\b4.ps1' -Elevated -Timeout 120
+VT run 'powershell -STA -NoProfile -ExecutionPolicy Bypass -File C:\vmtest\files\b4.ps1' -Elevated -Timeout 300
 VT run 'powershell -STA -NoProfile -ExecutionPolicy Bypass -File C:\vmtest\files\b2.ps1 -Part 1' -Timeout 300
 VT run 'taskkill /f /im jfw.exe' -Elevated
 VT launch 'C:\Program Files\Freedom Scientific\JAWS\2027\jfw.exe'

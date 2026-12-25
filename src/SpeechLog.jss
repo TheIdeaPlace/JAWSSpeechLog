@@ -15,6 +15,7 @@ const
 globals
 	int SpeechLog_Timer,
 	int SpeechLog_Loaded,
+	int SpeechLog_PauseChecked,
 	int SpeechLog_Paused,
 	int SpeechLog_Failures,
 	string SpeechLog_Previous,
@@ -214,9 +215,41 @@ if !SpeechLogIsBreak(StringRight(added, 1)) then
 endIf
 endFunction
 
+; Carries on a pause from before JAWS restarted. Scripts can't see files while Windows is locked, so if
+; JAWS starts then, this waits. True once it has looked. Nothing is written before that.
+int function SpeechLogCheckPause()
+var object fso
+if SpeechLog_PauseChecked then
+	return true
+endIf
+if IsSecureDesktop() then
+	return false
+endIf
+fso = SpeechLogGetFileSystem()
+if !fso then
+	return false
+endIf
+SpeechLog_PauseChecked = true
+SpeechLog_Failures = 0
+if fso.FileExists(SpeechLogGetPausedFile()) then
+	SpeechLog_Paused = true
+	SpeechLog_Pending = ""
+	SpeechLog_LastStamp = ""
+	SayMessage(ot_status, "Speech log paused")
+endIf
+return true
+endFunction
+
 ; Writes what is waiting. After a failure it stays waiting, and is tried again.
 void function SpeechLogFlush()
-if !StringLength(SpeechLog_Pending) then
+var int ready, int saved
+; JAWS doesn't let scripts write files while Windows is locked or at an administrator prompt. That isn't a
+; failure: the text waits until it's over.
+if IsSecureDesktop() then
+	return
+endIf
+ready = SpeechLogCheckPause()
+if ready && !StringLength(SpeechLog_Pending) then
 	return
 endIf
 ; After the warning, try only every five seconds or so.
@@ -226,7 +259,10 @@ if SpeechLog_Failures > SpeechLog_FailuresBeforeWarning
 	return
 endIf
 ; The cleaning comes last: joining strings can leave a null character at the end, and it removes that.
-if SpeechLogWrite(SpeechLogPlainText(SpeechLog_Pending)) then
+if ready then
+	saved = SpeechLogWrite(SpeechLogPlainText(SpeechLog_Pending))
+endIf
+if saved then
 	SpeechLog_Pending = ""
 	SpeechLog_Failures = 0
 	return
@@ -254,24 +290,33 @@ endFunction
 
 ; Runs when JAWS starts and whenever its scripts are loaded again, so it always restarts the timer.
 void function AutoStartEvent()
-var object fso
 if !SpeechLog_Loaded then
 	SpeechLog_Loaded = true
-	fso = SpeechLogGetFileSystem()
-	SpeechLog_Paused = fso.FileExists(SpeechLogGetPausedFile())
 	; Whatever is in the history already was logged before, or was said while paused.
 	SpeechLog_Previous = SpeechLogReadHistory()
-	if SpeechLog_Paused then
-		SayMessage(ot_status, "Speech log paused")
-	elIf !SpeechLogHistoryIsOn() then
+	SpeechLogCheckPause()
+	if !SpeechLog_Paused && !SpeechLogHistoryIsOn() then
 		SayMessage(ot_error, "The speech log needs Speech History, which is off in JAWS settings")
 	endIf
 endIf
 SpeechLogSchedule()
 endFunction
 
+; Files can't be reached while Windows is locked or at an administrator prompt, so the keys can't do what they say.
+int function SpeechLogKeysBlocked()
+if !IsSecureDesktop() then
+	return false
+endIf
+SayMessage(ot_error, "The speech log keys don't work while Windows is locked or at an administrator prompt")
+return true
+endFunction
+
 script ToggleSpeechLog()
 var object fso, object file
+if SpeechLogKeysBlocked() then
+	return
+endIf
+SpeechLogCheckPause()
 fso = SpeechLogGetFileSystem()
 if SpeechLog_Paused then
 	if fso.FileExists(SpeechLogGetPausedFile()) then
@@ -301,8 +346,15 @@ endScript
 
 script OpenSpeechLog()
 var object fso
+if SpeechLogKeysBlocked() then
+	return
+endIf
 SpeechLogPoll()
 fso = SpeechLogGetFileSystem()
+if !fso then
+	SayMessage(ot_error, "The speech log can't be opened right now")
+	return
+endIf
 if fso.FileExists(SpeechLogGetFile()) then
 	; Started directly: through File Explorer it does not come to the front.
 	Run("notepad.exe \"" + SpeechLogGetFile() + "\"")

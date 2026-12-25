@@ -15,7 +15,8 @@ A password can reach the log if JAWS speaks it. Pause before typing one.
 
 ## Every day
 
-- Logging runs whenever JAWS runs, unless paused.
+- Logging runs whenever JAWS runs, unless paused. What JAWS reads on the lock screen, the
+  sign-in screen and administrator prompts isn't logged.
 - **Pause or resume:** Insert+Space, then Alt+H. A pause lasts through a JAWS restart.
 - **Open today's log:** Insert+Space, then Alt+Shift+H.
 - **Logs:** `%LOCALAPPDATA%\JAWS Speech Log`, one plain text file per day.

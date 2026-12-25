@@ -22,6 +22,10 @@ a second and append whatever is new to the day's file. They never clear the hist
   removed.
 - After a failed write the text stays waiting and is tried again. Past about five seconds of
   failures JAWS speaks a warning, then retries every five seconds.
+- While Windows is locked, disconnected or showing an administrator prompt, JAWS doesn't let
+  scripts write files (`IsSecureDesktop()` is true, and `CreateObjectEx` returns nothing).
+  The text waits in memory and is saved when that ends, with no warning. If JAWS closes first,
+  that text is lost.
 
 ## The log files
 
@@ -38,7 +42,8 @@ Release notes 0.1.0.md - Visual Studio Code
 2026-12-22.txt - Notepad
 ```
 
-A line of `=== Speech History was cleared` means the history was emptied, so what follows may
+A line of `=== Speech History was cleared` means the history was emptied, which JAWS does itself
+when Windows locks, unlocks, disconnects or reconnects. So what follows may
 repeat or skip a line. A line of `=== Speech History was cleared, or lines were missed here`
 means the same, or that more than 500 lines arrived within a fifth of a second and some were
 lost.
@@ -50,12 +55,16 @@ lost.
   can leave a `.jsb` behind even when the source has errors.
 - It loads the scripts through `myExtensions.jss`, which JAWS provides for add-ons, and puts
   the keys in `Default.JKM`. On uninstall it takes its own lines back out, and removes files
-  it created only when nothing else is left in them.
+  it created only when nothing else is left in them. If `myExtensions.jss` is gone but its
+  compiled `.jsb` still loads the speech log, that file is renamed, because JAWS would show a
+  script load error.
 - The layered keys are Insert+Space (or JAWSKey+Space), then Alt+H to pause or resume, and
   Alt+Shift+H to open today's log. The log opens in Notepad, started directly: through File
   Explorer the window did not come to the front.
 - Pausing writes a file named `paused` in the log folder, so a pause outlasts a JAWS restart.
-  What is said while paused is never logged.
+  What is said while paused is never logged. If JAWS starts while Windows is locked, it can't
+  see that file yet, so nothing is written until it has looked. The keys decline while Windows
+  is locked or at an administrator prompt, because they couldn't save the pause.
 
 ## Viewer
 
@@ -76,9 +85,12 @@ count. `viewer\SpeechLogViewer.Tests` holds the parser tests (`dotnet test`).
 
 ## Known limits
 
-- If `myExtensions.jss` is deleted by hand and the log is then uninstalled, `myExtensions.jsb`
-  is left behind and JAWS shows a script load error. Deleting that `.jsb` and restarting JAWS
-  cures it.
+- Text waiting while Windows is locked past midnight is saved in the new day's file.
+- Windows runs a second JAWS, as SYSTEM, for the lock screen, sign-in screen and administrator
+  prompts. The speech log isn't installed for that one, so what it reads there is never logged,
+  and the speech log keys do nothing there. What the user's own JAWS says meanwhile is logged.
+- JAWS empties its Speech History when Windows locks, unlocks, disconnects or reconnects. A line
+  spoken in the last fifth of a second before that can be missed.
 - If JAWS restarts in a filled-in password box, it can speak the whole password.
 - If all 500 history entries are the same line, further repeats of it are not logged.
 - If the history is cleared and the next line matches the last one before it, that line can

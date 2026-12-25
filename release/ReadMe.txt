@@ -1,4 +1,4 @@
-JAWS Speech Log, version 0.1.0.
+JAWS Speech Log, version 0.1.1.
 
 At times I need more than the 500 lines of JAWS speech history. With
 information coming at me from so many places these days, I also figured that
@@ -22,7 +22,8 @@ JAWS version, run Install.cmd with -Version, such as Install.cmd -Version 2026.
 
 EVERY DAY
 
-Logging runs whenever JAWS runs, unless paused. The logs are plain text files
+Logging runs whenever JAWS runs, unless paused. What JAWS reads on the lock
+screen, the sign-in screen and administrator prompts isn't logged. The logs are plain text files
 in %LOCALAPPDATA%\JAWS Speech Log, one file per day.
 
 Press Insert+Space, then Alt+H to pause or resume. A pause lasts through a

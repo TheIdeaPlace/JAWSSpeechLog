@@ -27,6 +27,9 @@ function Remove-Lines([string]$Text, [string[]]$Lines) {
     foreach ($l in $Lines) { $Text = [regex]::Replace($Text, '(?m)^' + [regex]::Escape($l) + '\r?(\n|\z)', '') }
     $Text
 }
+# Takes out the line that loads the speech log, even if it was indented or its comment was changed.
+function Remove-Use([string]$Text) { [regex]::Replace($Text, '(?mi)^[ \t]*use[ \t]+"SpeechLog\.jsb"[^\n]*(\n|\z)', '') }
+function Test-LoadsLog { (Test-Path $extBin) -and [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($extBin)) -match 'SpeechLog\.jsb' }
 function Compile([string]$Name) {
     Remove-Item "$dst\$Name.jsb" -ErrorAction SilentlyContinue
     $p = Start-Process "$jaws\scompile.exe" -ArgumentList "`"$dst\$Name.jss`"" -PassThru -WindowStyle Hidden -WorkingDirectory $dst
@@ -45,13 +48,19 @@ $backup = "$env:LOCALAPPDATA\JAWS Speech Log backup\$(Get-Date -Format 'yyyy-MM-
 $null = New-Item -ItemType Directory -Force $backup
 $had = @($touched | Where-Object { Test-Path $_ })
 foreach ($f in $had) { Copy-Item $f $backup }
+$aside = $null
 try {
     if ($Uninstall) {
         if (Test-Path $ext) {
             $r = Read-Text $ext
-            $text = Remove-Lines $r.Text $useLine
+            $text = Remove-Use $r.Text
             if ($text -ceq (Read-Text "$shared\myExtensions.jss").Text) { Remove-Item $ext, $extBin -ErrorAction SilentlyContinue }
-            elseif ($text -cne $r.Text) { Write-Text $ext $text $r.Encoding; Compile 'myExtensions' }
+            elseif ($text -cne $r.Text -or (Test-LoadsLog)) { Write-Text $ext $text $r.Encoding; Compile 'myExtensions' }
+        } elseif (Test-LoadsLog) {
+            # Its source is gone, and JAWS shows an error if it still asks for the speech log. It's kept, since it
+            # could hold other scripts too.
+            $aside = "myExtensions.jsb.before-removal-$(Get-Date -Format 'yyyy-MM-dd-HHmmss')"
+            Rename-Item $extBin $aside
         }
         if (Test-Path $jkm) {
             $r = Read-Text $jkm
@@ -61,12 +70,13 @@ try {
         }
         Remove-Item "$dst\SpeechLog.jss", "$dst\SpeechLog.jsd", "$dst\SpeechLog.jsb" -ErrorAction SilentlyContinue
         Remove-Item "$env:LOCALAPPDATA\JAWS Speech Log\paused" -ErrorAction SilentlyContinue
+        if ($aside) { "myExtensions.jsb still loaded the speech log and has no source file, so it was renamed to $aside in $dst." }
         "Speech log removed. Restart JAWS to finish. Your saved logs are still in $env:LOCALAPPDATA\JAWS Speech Log."
     } else {
         Copy-Item "$PSScriptRoot\SpeechLog.jss", "$PSScriptRoot\SpeechLog.jsd" $dst -Force
         Compile 'SpeechLog'
         $r = Read-Text $(if (Test-Path $ext) { $ext } else { "$shared\myExtensions.jss" })
-        $text = Remove-Lines $r.Text $useLine
+        $text = Remove-Use $r.Text
         $m = [regex]::Matches($text, '(?mi)^[ \t]*include[ \t].*(\n|\z)')
         $at = if ($m.Count) { $m[$m.Count - 1].Index + $m[$m.Count - 1].Length } else { 0 }
         if ($at -gt 0 -and $text[$at - 1] -ne "`n") { $text = $text.Insert($at, "`r`n"); $at += 2 }
@@ -88,10 +98,14 @@ try {
     $left = @()
     foreach ($f in $touched) {
         try {
-            if ($had -contains $f) { Copy-Item (Join-Path $backup (Split-Path $f -Leaf)) $f -Force -ErrorAction Stop }
+            $kept = Join-Path $backup (Split-Path $f -Leaf)
+            # A file that was never changed needs nothing, even if another program has it locked.
+            if ($had -contains $f -and (Test-Path $f) -and [Convert]::ToBase64String([IO.File]::ReadAllBytes($f)) -ceq [Convert]::ToBase64String([IO.File]::ReadAllBytes($kept))) { continue }
+            if ($had -contains $f) { Copy-Item $kept $f -Force -ErrorAction Stop }
             elseif (Test-Path $f) { Remove-Item $f -ErrorAction Stop }
         } catch { $left += $f }
     }
+    if ($aside -and $left -notcontains $extBin) { Remove-Item "$dst\$aside" -ErrorAction SilentlyContinue }
     if ($left) { Write-Host "$why These files could not be put back: $($left -join ', '). Your originals are in $backup" }
     else { Write-Host "Nothing was changed. $why" }
     exit 1

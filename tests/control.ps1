@@ -1,0 +1,106 @@
+# IN the VM, elevated, -STA, JAWS running: JAWS Speech Log Control, with real keys. The keys have to be sent
+# elevated, or JAWS doesn't act on them in its own Results Viewer. Clears the VM's log folder, so never run it on a PC in use.
+param([ValidateSet('main','delete','edge')][string]$Part='main')
+Add-Type @'
+using System; using System.Text; using System.Runtime.InteropServices;
+public static class K {
+ [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte sc, uint f, UIntPtr x);
+ [DllImport("user32.dll")] public static extern uint MapVirtualKey(uint c, uint t);
+ [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+ public static string Front(){ var b=new StringBuilder(300); GetWindowText(GetForegroundWindow(),b,300); return b.ToString(); }
+}
+'@
+$vk=@{Tab=9;Enter=13;Shift=16;Ctrl=17;Alt=18;Esc=27;Space=32;End=35;Home=36;Left=37;Up=38;Right=39;Down=40;Insert=45;F4=115}
+$ext='Down','Up','Home','End','Left','Right','Insert'
+function Code($n){ if($vk.ContainsKey($n)){$vk[$n]}else{[int][char]$n.ToUpper()} }
+function Key($n,[int]$up){ $c=Code $n; [K]::keybd_event($c,[byte][K]::MapVirtualKey($c,0),[uint32](($up*2) -bor [int]($ext -contains $n)),[UIntPtr]::Zero) }
+$dir="$env:LOCALAPPDATA\JAWS Speech Log"; $log="$dir\{0:yyyy-MM-dd}.txt" -f (Get-Date)
+function Raw { if(Test-Path $log){$fs=[IO.File]::Open($log,'Open','Read','ReadWrite,Delete');$r=New-Object IO.StreamReader $fs,([Text.Encoding]::Unicode);$r.ReadToEnd();$r.Dispose()}else{''} }
+# Presses a key and returns what the log gained.
+function Press($combo,[int]$ms=1300){ $n=(Raw).Length; $p=$combo -split '\+'; foreach($k in $p){Key $k 0; Start-Sleep -Milliseconds 40}; [array]::Reverse($p); foreach($k in $p){Key $k 1; Start-Sleep -Milliseconds 20}
+ Start-Sleep -Milliseconds $ms; $t=Raw; if($t.Length -lt $n){$n=0}; $script:said=(($t.Substring($n) -split "`r`n" | Where-Object {$_ -and $_ -notlike '=== *'}) -join ' | ') -replace '\s+',' '; if($said -match 'data:text|about:blank|jaws:'){$script:leaks++; $script:said=$said -replace 'data:text\S+','data:text...'}; Write-Output "    $combo -> $said  [$([K]::Front())]" }
+$script:leaks=0; $script:bad=0; $script:good=0
+function Check($what,$ok){ if($ok){$script:good++; "PASS $what"}else{$script:bad++; "FAIL $what"} }
+# Opens the page, and says how long JAWS took to read its top for the last time. Keys pressed before that go back to the top.
+function Open { Press 'Insert+Space' 700; $n=(Raw).Length; Press 'Ctrl+Shift+H' 0; $t=Get-Date; $last=0; $len=$n
+ while(((Get-Date)-$t).TotalMilliseconds -lt 6000){ $l=(Raw).Length; if($l -ne $len){$len=$l; $last=[int]((Get-Date)-$t).TotalMilliseconds}; if($last -and ((Get-Date)-$t).TotalMilliseconds -gt $last+2500){break}; Start-Sleep -Milliseconds 100 }
+ $script:said=(((Raw).Substring([Math]::Min($n,(Raw).Length)) -split "`r`n" | Where-Object {$_ -and $_ -notlike '=== *'}) -join ' | ') -replace '\s+',' '; "    opened, last speech after $last ms: $said" }
+function To($letter,$text){ foreach($i in 1..12){ Press $letter 900; if($said -match $text){return} }; "STOPPED: $letter never reached '$text'"; "$Part`: $good passed, $($bad+1) failed"; exit 1 }
+function Fake($day,[int]$chars=200){ [IO.File]::WriteAllText("$dir\$day.txt",('x'*$chars),[Text.Encoding]::Unicode) }
+$title='JAWS Speech Log Control'; $j=New-Object -ComObject FreedomSci.JawsApi
+Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force
+Get-ChildItem $dir -ErrorAction SilentlyContinue | Where-Object { $_.FullName -ne $log } | Remove-Item -Force
+if(Test-Path "$dir\paused"){ $null=$j.RunScript('ToggleSpeechLog'); Start-Sleep 2; Remove-Item "$dir\paused" -ErrorAction SilentlyContinue }
+# JAWS takes a while to start. Until it says its own lines and keeps quiet, keys are lost.
+$n=-1; foreach($i in 1..40){ $null=$j.SayString("ready $i",$false); Start-Sleep 1; if((Raw) -match "ready $i\b"){$n=$i;break} }; if($n -lt 0){'JAWS is not logging'; exit 1}
+(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
+if($Part -eq 'main'){
+ Fake '2026-12-24' 45000; Fake '2026-12-25' 900000; Fake '2026-12-26'; Set-Content "$dir\notes.txt" 'mine'; Fake '2026-13-40'
+ Open; Check 'the key opens the page' ([K]::Front() -eq $title); Check 'the page announces itself' ($said -match $title)
+ Press 'Ctrl+Home'; Press 'Down'; Check 'the heading follows the page title' ($said -match 'heading level 1'); Press 'Down'; Check 'status reads on' ($said -match 'Logging is on')
+ Press 'B'; Check 'pause is a button' ($said -match 'Pause logging Button')
+ Press 'Enter' 2000; Check 'pause runs' ((Test-Path "$dir\paused"))
+ Start-Sleep 1; $n=(Raw).Length; $null=$j.SayString('said while paused',$false); Start-Sleep 1; Check 'nothing is logged while paused' ((Raw).Length -eq $n)
+ Press 'Enter' 2000; Check 'the same button starts logging again' (-not (Test-Path "$dir\paused")); Check 'start is spoken' ($said -match 'Speech log on')
+ Press 'Up'; Check 'status went back to on' ($said -match 'Logging is on')
+ Press 'Down'; Check 'focus stayed by the button' ($said -match 'Pause logging')
+ Press 'Tab'; Check 'today is the first link' ($said -match ((Get-Date).ToString('MMMM d, yyyy')))
+ Press 'Tab'; Check 'its check box is next' ($said -match 'Select .* check box not checked')
+ Press 'Tab'; Check 'newest first, with size' ($said -match 'December 26, 2026, 1 KB Link')
+ Press 'Tab'; Press 'Space'; Check 'the check box checks' ($said -match 'checked' -and $said -notmatch 'not checked$')
+ Press 'Tab'; Check 'large size in MB' ($said -match 'December 25, 2026, 1\.7 MB Link')
+ Press 'Tab'; Press 'Tab'; Check 'smaller size in KB' ($said -match 'December 24, 2026, 88 KB Link')
+ Press 'Enter' 4000; Check 'the link opens that log in front' ([K]::Front() -match '^2026-12-24.*Notepad')
+ Press 'Alt+F4' 2500; Check 'closing it returns to the page' ([K]::Front() -eq $title)
+ Press 'Tab'; Press 'Tab'; Check 'other files are not listed; Delete comes last' ($said -match 'Delete selected logs Button')
+ Press 'Esc' 2000; Check 'Escape closes the page' ([K]::Front() -ne $title)
+}
+if($Part -eq 'delete'){
+ Fake '2026-12-24'; Fake '2026-12-25'; Fake '2026-12-26'
+ Open; To 'B' 'Delete selected'; Press 'Enter' 1500; Check 'nothing selected is said, with no question' ($said -match 'No logs selected' -and $said -notmatch 'recovered')
+ To 'X' 'December 25'; Press 'Space'; To 'B' 'Delete selected'
+ Press 'Enter' 2500; Check 'asks about the one log' ($said -match 'Delete the log for December 25, 2026\? It can.t be recovered'); Check 'Cancel is the default' ($said -match 'Cancel Button')
+ Press 'Enter' 2000; Check 'Cancel keeps it' (Test-Path "$dir\2026-12-25.txt"); Check 'back on the page' ([K]::Front() -eq $title)
+ Check 'the question has its own title' ($said -notmatch 'data:')
+ Press 'Enter' 2500; Press 'Esc' 1500; Check 'Escape keeps it and the page' ((Test-Path "$dir\2026-12-25.txt") -and [K]::Front() -eq $title)
+ Press 'Enter' 2500; Press 'Tab' 700; Press 'Enter' 3500; Check 'OK deletes it' (-not (Test-Path "$dir\2026-12-25.txt")); Check 'only that one' ((Test-Path "$dir\2026-12-24.txt") -and (Test-Path "$dir\2026-12-26.txt")); Check 'result is said' ($said -match '1 log deleted')
+ Check 'the page is read again from the top' ($said -match '1 log deleted.*JAWS Speech Log Control')
+ foreach($i in 1..5){Press 'Tab' 900}; Press 'Tab' 900; Check 'the deleted row is gone' ($said -match 'December 24')
+ To 'X' 'December 26'; Press 'Space'; To 'X' 'December 24'; Press 'Space'
+ $hold=[IO.File]::Open("$dir\2026-12-24.txt",'Open','Read','None')
+ To 'B' 'Delete selected'; Press 'Enter' 2500; Check 'asks about two' ($said -match 'Delete 2 logs\? They can.t be recovered'); Press 'Tab' 700; Press 'Enter' 3500
+ Check 'a locked log is reported' ($said -match '1 log deleted\. 1 log couldn.t be deleted'); $hold.Dispose(); Check 'the locked one is kept' (Test-Path "$dir\2026-12-24.txt")
+ Press 'Esc' 1500
+}
+if($Part -eq 'edge'){
+ # Today's log, while it's being written.
+ $null=$j.SayString('secret words',$false); Start-Sleep 1; Check 'said words are in the log' ((Raw) -match 'secret words')
+ Open; To 'X' 'Select'; Press 'Space'; To 'B' 'Delete selected'; Press 'Enter' 2500; Press 'Tab' 700; Press 'Enter' 4000
+ Check 'deleted words are gone' ((Raw) -notmatch 'secret words'); Check 'logging goes on in a new file with a stamp' ((Raw).TrimStart([char]0xFEFF) -match '^=== \d\d:\d\d ')
+ # Paused with the other key while the page is open, then closed and opened.
+ Press 'Insert+Space' 700; Press 'Alt+H' 2000; Check 'other key pauses' (Test-Path "$dir\paused")
+ Press 'Insert+Space' 700; Press 'Alt+H' 2000; Check 'other key starts' (-not (Test-Path "$dir\paused"))
+ Press 'B'; Check 'the page kept up' ($said -match 'Pause logging')
+ Open; Check 'the key works with the page open' ([K]::Front() -eq $title)
+ Press 'Esc' 2000
+ # A year of logs, all selected.
+ 1..400 | ForEach-Object { Fake ((Get-Date '2025-11-01').AddDays($_).ToString('yyyy-MM-dd')) 50 }
+ $t=Get-Date; $null=$j.RunScript('SpeechLogControl'); while([K]::Front() -ne $title -and ((Get-Date)-$t).TotalSeconds -lt 15){Start-Sleep -Milliseconds 100}; "    400 logs: in front after $([int]((Get-Date)-$t).TotalMilliseconds) ms"; Start-Sleep 4
+ Press 'Ctrl+End' 2000; Check 'the end of a long page is the Delete button' ($said -match 'Delete selected logs')
+ # Every check box, through UI Automation, then a real delete while paused, so no new log appears.
+ Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes; $A=[Windows.Automation.AutomationElement]
+ $w=$A::RootElement.FindFirst('Children',(New-Object Windows.Automation.PropertyCondition ($A::NameProperty),$title))
+ $boxes=$w.FindAll('Descendants',(New-Object Windows.Automation.PropertyCondition ($A::ControlTypeProperty),([Windows.Automation.ControlType]::CheckBox)))
+ foreach($b in $boxes){ $b.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle() }; "    $($boxes.Count) check boxes checked"
+ $q=0; $last=-1; foreach($i in 1..60){ $l=(Raw).Length; if($l -eq $last){$q++}else{$q=0}; $last=$l; if($q -ge 4){break}; Start-Sleep 1 }; "    JAWS was quiet after $i s"
+ Press 'Ctrl+End' 1500; Press 'Enter' 3000; Check 'asks about all of them' ($said -match "Delete $($boxes.Count) logs\?")
+ Press 'Insert+Space' 700; Press 'Alt+H' 1500; Check 'paused with the question open' (Test-Path "$dir\paused")
+ Check 'the question stays in front' ([K]::Front() -eq 'Delete Logs'); Press 'Insert+Space' 700; Press 'Ctrl+Shift+H' 1500; Check 'the page key leaves the question alone' ([K]::Front() -eq 'Delete Logs')
+ Press 'Tab' 700; Press 'Enter' 9000; $left=@(Get-ChildItem $dir -Filter '20*.txt'); Check "all deleted (left: $($left.Count))" ($left.Count -eq 0)
+ $names=@($w.FindAll('Descendants',[Windows.Automation.Condition]::TrueCondition)|ForEach-Object{$_.Current.Name}); Check 'the empty page says so and has no Delete button' ($names -contains 'No logs.' -and $names -notcontains 'Delete selected logs' -and $names -contains 'Start logging')
+ Press 'B' 700; Press 'Enter' 1500; Check 'starts again from the empty page' (-not (Test-Path "$dir\paused"))
+ Press 'Esc' 2000
+}
+Check "the viewer's own address is never spoken ($leaks)" ($leaks -eq 0)
+"$Part`: $good passed, $bad failed"

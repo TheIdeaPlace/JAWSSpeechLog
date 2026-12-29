@@ -9,3 +9,9 @@
 :Synopsis Opens today's speech log.
 :Description Opens today's speech log in Notepad.
 :Category Speech History
+
+:script SpeechLogControl
+:DisplayName JAWS Speech Log Control
+:Synopsis Opens JAWS Speech Log Control.
+:Description Opens a page where you can pause or start logging, open any log, and delete the logs you select.
+:Category Speech History

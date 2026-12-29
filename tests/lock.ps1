@@ -12,7 +12,7 @@ $id=Get-Date -Format HHmmss; $n=(Raw).Length
 1..3|%{ $null=$j.SayString("$How $id before $_",$false); Start-Sleep -Milliseconds 200 }; Start-Sleep 1
 if($How -eq 'lock'){ rundll32.exe user32.dll,LockWorkStation } else { Start-ScheduledTask discon }
 if($FileLocked){ Start-Sleep 1; $hold=[IO.File]::Open($log,'Open','ReadWrite','None') }
-if($How -eq 'lock'){ Start-Sleep 1; $null=$j.RunScript('ToggleSpeechLog'); Start-Sleep 1; "paused by the key while locked (want False): $(Test-Path "$dir\paused")" }
+if($How -eq 'lock'){ Start-Sleep 1; $null=$j.RunScript('ToggleSpeechLog'); $null=$j.RunScript('SpeechLogControl'); Start-Sleep 1; "control page opened while locked (want False): $([bool](Get-Process ResultsViewer -ErrorAction SilentlyContinue))"; "paused by the key while locked (want False): $(Test-Path "$dir\paused")" }
 $t=Get-Date; $k=0; while(((Get-Date)-$t).TotalSeconds -lt $Seconds){ $k++; $null=$j.SayString("$How $id during $k",$false); Start-Sleep 1 }
 "spoken during: $k; LogonUI running: $([bool](Get-Process LogonUI -ErrorAction SilentlyContinue)); log length grew during: $(if(-not $FileLocked){(Raw).Length-$n})"
 Start-ScheduledTask relog; Start-Sleep 9

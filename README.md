@@ -19,6 +19,18 @@ A password can reach the log if JAWS speaks it. Pause before typing one.
   sign-in screen and administrator prompts isn't logged.
 - **Pause or resume:** Insert+Space, then Alt+H. A pause lasts through a JAWS restart.
 - **Open today's log:** Insert+Space, then Alt+Shift+H.
+- **JAWS Speech Log Control:** Insert+Space, then Ctrl+Shift+H.
+
+## JAWS Speech Log Control
+
+This is a page in the same window JAWS uses for Speech History. Escape closes it.
+
+- **Pause logging** or **Start logging:** one button, which shows whichever applies.
+- **Logs:** a link for each day, newest first, with its size. Enter opens that log in Notepad.
+- **Select:** a check box after each link.
+- **Delete selected logs:** asks first. Deleted logs don't go to the Recycle Bin, so they can't
+  be recovered. If you delete today's log, a new one starts with the next thing JAWS says,
+  unless logging is paused.
 - **Logs:** `%LOCALAPPDATA%\JAWS Speech Log`, one plain text file per day.
 
 ## Viewer
@@ -47,7 +59,7 @@ day's file, F5 reloads. Blank lines are left out, since they would only be silen
 |---|---|
 | `src` | The JAWS scripts and installer |
 | `viewer` | The viewer app source (`SpeechLogViewer.slnx`), its tests, and `Build.cmd` |
-| `tests` | The script test suite. `round11.ps1` runs the whole suite in a test VM with JAWS 2027. It needs vmtest: set `VMTEST_PS1` to `vmtest.ps1`, and `VMTEST_CWD` to the folder it runs from |
+| `tests` | The script test suite. `round11.ps1` runs the whole suite in a test VM with JAWS 2027. `control.ps1` tests JAWS Speech Log Control with real keys. It needs vmtest: set `VMTEST_PS1` to `vmtest.ps1`, and `VMTEST_CWD` to the folder it runs from |
 | `builds` | Copies of test builds 1 to 3, with their guides, evidence and acceptance results |
 | `history` | Every working file from development, including early versions and one-off checks |
 | `release` | What `Make-Release.cmd` assembles: the scripts, the viewer, and the ReadMe note |

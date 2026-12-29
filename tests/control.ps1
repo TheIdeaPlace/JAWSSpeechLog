@@ -8,7 +8,10 @@ public static class K {
  [DllImport("user32.dll")] public static extern uint MapVirtualKey(uint c, uint t);
  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
- public static string Front(){ var b=new StringBuilder(300); GetWindowText(GetForegroundWindow(),b,300); return b.ToString(); }
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+ [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
+ public static string Front(){ var b=new StringBuilder(300); var h=GetForegroundWindow(); GetWindowText(h,b,300); if(b.Length>0) return b.ToString();
+  uint p; GetWindowThreadProcessId(h,out p); GetClassName(h,b,300); string n="none"; try{n=System.Diagnostics.Process.GetProcessById((int)p).ProcessName;}catch{} return "untitled "+b+" of "+n; }
 }
 '@
 $vk=@{Tab=9;Enter=13;Shift=16;Ctrl=17;Alt=18;Esc=27;Space=32;End=35;Home=36;Left=37;Up=38;Right=39;Down=40;F5=116;R=82;Insert=45;F4=115}

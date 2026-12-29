@@ -78,15 +78,19 @@ History uses. The page is HTML, so it has a real button, check boxes and links.
 - That first link has to be added before the HTML. The viewer drops HTML that comes before any
   other text.
 - JAWS reads from the top each time the page is built. So the Pause and Start button changes its
-  own text, and the page is built again only after a delete, or when the pause key is used while
-  it's open.
+  own text. The page is built again after a delete, when its key is pressed again, and when the
+  pause key was used while it was open. In that last case it waits until the page is in front,
+  because building it brings it to the front.
 - The page has a title. Without one, JAWS can read out the viewer's address for the page, which
   holds the whole page as code.
 - JAWS ignores a call from a page that is longer than about 250 characters. So the selection goes
-  over as one letter for each log, in parts of 180, with the number of logs selected. If that
-  number isn't what arrived, nothing is deleted.
+  over as one letter for each log, in parts of 180. Nothing is deleted unless every part came,
+  in order, from the newest page, and as many logs are selected as the page counted.
 - Only files named like `2026-12-25.txt` are listed, and only those can be deleted. The days are
-  settled before the question is asked, and the page isn't built again while it's open.
+  settled before the question is asked, and the page isn't built again while it's open. The
+  question names the days when there are five or fewer.
+- The page asks for paused or started, never for the other one, and asking for what's already so
+  changes nothing. So a page that is out of date can't save what was said during a pause.
 - Deleting is permanent, because a log can hold a password that JAWS spoke.
 - JAWS reads the top of the page twice when it opens. It does the same with Speech History.
 
@@ -126,7 +130,7 @@ count. `viewer\SpeechLogViewer.Tests` holds the parser tests (`dotnet test`).
 ## Testing JAWS Speech Log Control
 
 `tests\control.ps1` runs in a test VM with JAWS running, elevated, once each with `-Part main`,
-`delete` and `edge`. It clears the log folder, so never run it on a PC in use. Keys sent from a
+`delete`, `edge`, `safety` and `many`. It clears the log folder, so never run it on a PC in use. Keys sent from a
 program that isn't elevated don't reach JAWS in the Results Viewer.
 
 ## Running the script tests

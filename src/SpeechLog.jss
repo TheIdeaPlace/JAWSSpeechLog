@@ -25,7 +25,11 @@ globals
 	string SpeechLog_LastStamp,
 	string SpeechLog_LastApp,
 	string SpeechLog_PageDays,
-	string SpeechLog_PageMarks
+	string SpeechLog_PageMarks,
+	int SpeechLog_PageCount,
+	int SpeechLog_PageNumber,
+	int SpeechLog_PageNextPart,
+	int SpeechLog_PageStale
 
 ; Local app data, so the log stays on this computer. Documents may be copied to OneDrive.
 string function SpeechLogGetFolder()
@@ -290,6 +294,11 @@ if !SpeechLog_Paused then
 	SpeechLogCollect()
 endIf
 SpeechLogFlush()
+; Only when the page is in front, because building it brings it to the front, over what the user is doing.
+if SpeechLog_PageStale && !IsSecureDesktop()
+&& GetWindowName(GetForegroundWindow()) == SpeechLog_ControlTitle && !SpeechLogControlIsAsking() then
+	SpeechLogControlShow("")
+endIf
 endFunction
 
 ; Runs when JAWS starts and whenever its scripts are loaded again, so it always restarts the timer.
@@ -315,8 +324,14 @@ SayMessage(ot_error, "The speech log keys don't work while Windows is locked or 
 return true
 endFunction
 
+; Both of these can be asked for by a page that is out of date. Pausing again must not save what was said while
+; paused, and starting again must not skip anything.
 void function SpeechLogStart()
 var object fso
+if !SpeechLog_Paused then
+	SayMessage(ot_status, "Speech log on")
+	return
+endIf
 fso = SpeechLogGetFileSystem()
 if fso.FileExists(SpeechLogGetPausedFile()) then
 	fso.DeleteFile(SpeechLogGetPausedFile())
@@ -333,6 +348,10 @@ endFunction
 
 void function SpeechLogPause()
 var object fso, object file
+if SpeechLog_Paused then
+	SayMessage(ot_status, "Speech log paused")
+	return
+endIf
 SpeechLogCollect()
 SpeechLog_Paused = true
 SpeechLogFlush()
@@ -356,10 +375,8 @@ if SpeechLog_Paused then
 else
 	SpeechLogPause()
 endIf
-; The page has to say the same if it's open. While it's asking about a delete, it waits for the answer.
-if FindTopLevelWindow("", SpeechLog_ControlTitle) && !SpeechLogControlIsAsking() then
-	SpeechLogControlShow()
-endIf
+; An open page has to say the same. SpeechLogPoll sees to it.
+SpeechLog_PageStale = true
 endScript
 
 ; Started directly: through File Explorer it does not come to the front.
@@ -424,8 +441,9 @@ endFunction
 
 ; One row for each log. Its check box holds its place in SpeechLog_PageDays.
 string function SpeechLogControlRows()
-var object fso, object files, object file, string day, string label, string rows, int count
+var object fso, object files, object file, string day, string label, string rows
 SpeechLog_PageDays = ""
+SpeechLog_PageCount = 0
 fso = SpeechLogGetFileSystem()
 files = fso.GetFolder(SpeechLogGetFolder()).Files
 forEach file in files
@@ -433,9 +451,9 @@ forEach file in files
 	if StringLength(day) then
 		label = SpeechLogDayLabel(day)
 		SpeechLog_PageDays = SpeechLog_PageDays + day + ","
-		count = count + 1
+		SpeechLog_PageCount = SpeechLog_PageCount + 1
 		rows = rows + "<li id='" + day + "'><a>" + label + ", " + SpeechLogSizeLabel(file.Size) + "</a> "
-			+ "<input type='checkbox' id='c" + day + "' value='" + IntToString(count) + "'><label for='c" + day + "'>Select " + label + "</label></li>"
+			+ "<input type='checkbox' id='c" + day + "' value='" + IntToString(SpeechLog_PageCount) + "'><label for='c" + day + "'>Select " + label + "</label></li>"
 	endIf
 endForEach
 return rows
@@ -444,32 +462,45 @@ endFunction
 ; Builds the page. The link comes first because the viewer drops HTML that comes before any other text. The page
 ; takes the start of its own links from it and removes it. JAWS reads from the top again each time the page changes,
 ; so the Pause and Start button changes its own text instead. Without a title, JAWS can read out the viewer's own
-; address for the page, which holds the whole page as code.
-void function SpeechLogControlShow()
+; address for the page, which holds the whole page as code. F5 and Alt+Left are turned off: they bring back
+; an older page, or a Windows prompt about an app for the page's address.
+; result is what the last delete did. It's on the page too, in case reading the page cuts the message off.
+void function SpeechLogControlShow(string result)
 var string status
+SpeechLog_PageStale = false
+if !SpeechLogGetFileSystem() then
+	SayMessage(ot_error, "The speech log can't be opened right now")
+	return
+endIf
+SpeechLog_PageNumber = SpeechLog_PageNumber + 1
+SpeechLog_PageNextPart = -1
 status = "Logging is on."
 if !SpeechLogHistoryIsOn() then
 	status = "Logging needs Speech History, which is off in JAWS settings."
+elif SpeechLog_Failures >= SpeechLog_FailuresBeforeWarning then
+	status = "Logging is on, but nothing can be saved right now."
 endIf
 UserBufferClearResultsViewer()
 UpdateResultsViewerTitle(SpeechLog_ControlTitle)
 UserBufferAddTextResultsViewer("Open", "SpeechLogControlOpen(\"\")", "Open")
-UserBufferAddTextResultsViewer("<h1 id='slTitle'>" + SpeechLog_ControlTitle + "</h1><p id='slStatus'></p>"
+UserBufferAddTextResultsViewer("<h1 id='slTitle'>" + SpeechLog_ControlTitle + "</h1><p id='slResult'>" + result + "</p><p id='slStatus'></p>"
 	+ "<button type='button' id='slSwitch'></button><h2>Logs</h2><p id='slNone' hidden>No logs.</p>"
 	+ "<ul id='slLogs'>" + SpeechLogControlRows() + "</ul><button type='button' id='slDelete'>Delete selected logs</button>"
 	+ "<script>(function(){document.title='" + SpeechLog_ControlTitle + "';"
-	+ "var get=function(id){return document.getElementById(id)},title=get('slTitle'),list=get('slLogs'),paused=" + IntToString(SpeechLog_Paused) + ";"
+	+ "var get=function(id){return document.getElementById(id)},title=get('slTitle'),list=get('slLogs'),paused=" + IntToString(SpeechLog_Paused) + ",ready=0;"
+	+ "var busy=function(ms){var now=Date.now();if(now<ready)return true;ready=now+ms;return false};if(!get('slResult').textContent)get('slResult').remove();"
 	+ "var start=document.querySelector('a[href*=SpeechLogControlOpen]').getAttribute('href').split('SpeechLogControlOpen')[0];"
 	+ "while(title.previousSibling)title.previousSibling.remove();"
 	+ "var link=function(name,text){return start+name+'(\"'+text+'\")'};"
 	+ "var state=function(){get('slStatus').textContent=paused?'Logging is paused.':'" + status + "';get('slSwitch').textContent=paused?'Start logging':'Pause logging'};"
 	+ "[].slice.call(list.children).sort(function(a,b){return a.id<b.id?1:-1}).forEach(function(row){list.appendChild(row);row.querySelector('a').href=link('SpeechLogControlOpen',row.id)});"
 	+ "if(!list.children.length){list.hidden=get('slDelete').hidden=true;get('slNone').hidden=false}"
-	+ "get('slSwitch').onclick=function(){location.href=link('SpeechLogControlSwitch',paused?'start':'pause');paused=!paused;state()};"
-	+ "get('slDelete').onclick=function(){var marks=[].slice.call(list.querySelectorAll('input')).map(function(){return 'n'});"
+	+ "get('slSwitch').onclick=function(){if(busy(700))return;location.href=link('SpeechLogControlSwitch',paused?'start':'pause');paused=!paused;state()};"
+	+ "get('slDelete').onclick=function(){if(busy(700+list.children.length*2))return;var marks=[].slice.call(list.querySelectorAll('input')).map(function(){return 'n'});"
 	+ "[].slice.call(list.querySelectorAll('input:checked')).forEach(function(box){marks[box.value-1]='y'});"
 	+ "var parts=marks.join('').match(/.{1,180}/g),picked=list.querySelectorAll('input:checked').length;"
-	+ "parts.forEach(function(part,place){setTimeout(function(){location.href=start+'SpeechLogControlDelete(\"'+part+'\",'+place+','+parts.length+','+picked+')'},place*300)})};"
+	+ "parts.forEach(function(part,place){setTimeout(function(){location.href=start+'SpeechLogControlDelete(\"'+part+'\",'+place+','+parts.length+','+picked+'," + IntToString(SpeechLog_PageNumber) + ")'},place*300)})};"
+	+ "document.addEventListener('keydown',function(e){if(e.key=='F5'||(e.altKey&&(e.key=='ArrowLeft'||e.key=='ArrowRight')))e.preventDefault()});"
 	+ "state()})()</script>")
 endFunction
 
@@ -488,7 +519,7 @@ if SpeechLogControlIsAsking() then
 endIf
 SpeechLogCheckPause()
 SpeechLogPoll()
-SpeechLogControlShow()
+SpeechLogControlShow("")
 endScript
 
 void function SpeechLogControlSwitch(string want)
@@ -538,23 +569,55 @@ endIf
 return day
 endFunction
 
+; Up to five days by name, so the question says exactly what will go.
+string function SpeechLogDayNames(string days, int count)
+var string names, int i
+if count > 5 then
+	return ""
+endIf
+for i = 1 to count
+	if i > 1 then
+		names = names + "; "
+	endIf
+	names = names + SpeechLogDayLabel(StringSegment(days, ",", i))
+endFor
+return names
+endFunction
+
 ; The page sends one letter for each log, y when it's selected, because JAWS turns a text of digits into a number.
-; They come in parts, because JAWS ignores a call from a page that is longer than about 250 characters. selected is
-; how many the page counted: if that isn't what arrived, nothing is deleted.
+; They come in parts, because JAWS ignores a call from a page that is longer than about 250 characters. A place in
+; the letters stands for a log, so nothing is deleted unless every part came, in order, from the newest page, and
+; as many logs are selected as the page counted.
 ; Deletes for good. A log can hold a password that JAWS spoke, so it doesn't go to the Recycle Bin.
-void function SpeechLogControlDelete(string part, int place, int parts, int selected)
-var object fso, string marks, string day, string days, string question, string result, int count, int i, int deleted, int wasPaused
-if SpeechLogKeysBlocked() then
+void function SpeechLogControlDelete(string part, int place, int parts, int selected, int page)
+var object fso, string marks, string day, string days, string kept, string question, string result, int count, int i, int deleted, int keptCount, int whole
+if SpeechLogControlIsAsking() || SpeechLogKeysBlocked() then
+	return
+endIf
+if page != SpeechLog_PageNumber then
+	if place + 1 == parts then
+		SayMessage(ot_error, "That page was out of date, so nothing was deleted")
+		SpeechLogControlShow("That page was out of date, so nothing was deleted.")
+	endIf
 	return
 endIf
 if place == 0 then
 	SpeechLog_PageMarks = ""
+	SpeechLog_PageNextPart = 0
 endIf
-SpeechLog_PageMarks = SpeechLog_PageMarks + part
+if place == SpeechLog_PageNextPart then
+	SpeechLog_PageMarks = SpeechLog_PageMarks + part
+	SpeechLog_PageNextPart = place + 1
+else
+	SpeechLog_PageNextPart = -1
+endIf
 if place + 1 < parts then
 	return
 endIf
 marks = SpeechLog_PageMarks
+whole = SpeechLog_PageNextPart == parts && StringLength(marks) == SpeechLog_PageCount
+SpeechLog_PageMarks = ""
+SpeechLog_PageNextPart = -1
 for i = 1 to StringLength(marks)
 	day = SpeechLogSelectedDay(marks, i)
 	if StringLength(day) then
@@ -562,48 +625,63 @@ for i = 1 to StringLength(marks)
 		days = days + day + ","
 	endIf
 endFor
+if !whole || count != selected then
+	SayMessage(ot_error, "JAWS didn't get the whole selection, so nothing was deleted. Try again.")
+	return
+endIf
 if !selected then
 	SayMessage(ot_error, "No logs selected")
 	return
 endIf
-if count != selected then
-	SayMessage(ot_error, "JAWS didn't get the whole selection, so nothing was deleted. Try again.")
-	return
-endIf
 if count == 1 then
-	question = "Delete the log for " + SpeechLogDayLabel(StringLeft(days, 10)) + "? It can't be recovered."
+	question = "Delete the log for " + SpeechLogDayNames(days, 1) + "? It can't be recovered."
+elif count <= 5 then
+	question = "Delete " + SpeechLogCountLabel(count) + "? They can't be recovered.\n" + SpeechLogDayNames(days, count)
 else
 	question = "Delete " + SpeechLogCountLabel(count) + "? They can't be recovered."
 endIf
-wasPaused = SpeechLog_Paused
 if ExMessageBox(question, SpeechLog_QuestionTitle, MB_OKCANCEL|MB_ICONWARNING|MB_DEFBUTTON2) != IDOK then
-	if SpeechLog_Paused != wasPaused then
-		SpeechLogControlShow()
-	endIf
 	return
 endIf
-; What was said up to now goes to the file first, so it's deleted too and isn't written again afterwards.
+; Windows can have been locked meanwhile. Without files to look at, every log would seem to be gone.
+if SpeechLogKeysBlocked() then
+	return
+endIf
 SpeechLogPoll()
 fso = SpeechLogGetFileSystem()
+if !fso || !fso.FolderExists(SpeechLogGetFolder()) then
+	SayMessage(ot_error, "The logs can't be deleted right now")
+	return
+endIf
 for i = 1 to count
 	day = StringSegment(days, ",", i)
 	if fso.FileExists(SpeechLogDayFile(day)) then
 		fso.DeleteFile(SpeechLogDayFile(day))
-	endIf
-	if !fso.FileExists(SpeechLogDayFile(day)) then
-		deleted = deleted + 1
+		if fso.FileExists(SpeechLogDayFile(day)) then
+			keptCount = keptCount + 1
+			kept = kept + day + ","
+		else
+			deleted = deleted + 1
+			if SpeechLogDayFile(day) == SpeechLogGetFile() then
+				; Speech that couldn't be saved yet goes too. The next log starts with the time and program.
+				SpeechLog_Pending = ""
+				SpeechLog_LastStamp = ""
+			endIf
+		endIf
 	endIf
 endFor
-; If today's log went, the next one starts with the time and program.
-SpeechLog_LastStamp = ""
 result = SpeechLogCountLabel(deleted) + " deleted"
-if deleted < count then
-	result = result + ". " + SpeechLogCountLabel(count - deleted) + " couldn't be deleted"
+if keptCount then
+	result = result + ". " + SpeechLogCountLabel(keptCount) + " couldn't be deleted"
+	question = SpeechLogDayNames(kept, keptCount)
+	if StringLength(question) then
+		result = result + ": " + question
+	endIf
+	; A message box, so it can't be missed: the user has to know that a log is still there.
+	ExMessageBox(result + ".", SpeechLog_QuestionTitle, MB_OK|MB_ICONWARNING)
+	SpeechLogControlShow(result + ".")
+	return
 endIf
-SpeechLogControlShow()
-if deleted < count then
-	SayMessage(ot_error, result)
-else
-	SayMessage(ot_status, result)
-endIf
+SpeechLogControlShow(result + ".")
+SayMessage(ot_status, result)
 endFunction

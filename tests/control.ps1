@@ -1,6 +1,6 @@
 # IN the VM, elevated, -STA, JAWS running: JAWS Speech Log Control, with real keys. The keys have to be sent
 # elevated, or JAWS doesn't act on them in its own Results Viewer. Clears the VM's log folder, so never run it on a PC in use.
-param([ValidateSet('main','delete','edge')][string]$Part='main')
+param([ValidateSet('main','delete','edge','safety','many')][string]$Part='main')
 Add-Type @'
 using System; using System.Text; using System.Runtime.InteropServices;
 public static class K {
@@ -11,7 +11,7 @@ public static class K {
  public static string Front(){ var b=new StringBuilder(300); GetWindowText(GetForegroundWindow(),b,300); return b.ToString(); }
 }
 '@
-$vk=@{Tab=9;Enter=13;Shift=16;Ctrl=17;Alt=18;Esc=27;Space=32;End=35;Home=36;Left=37;Up=38;Right=39;Down=40;Insert=45;F4=115}
+$vk=@{Tab=9;Enter=13;Shift=16;Ctrl=17;Alt=18;Esc=27;Space=32;End=35;Home=36;Left=37;Up=38;Right=39;Down=40;F5=116;Insert=45;F4=115}
 $ext='Down','Up','Home','End','Left','Right','Insert'
 function Code($n){ if($vk.ContainsKey($n)){$vk[$n]}else{[int][char]$n.ToUpper()} }
 function Key($n,[int]$up){ $c=Code $n; [K]::keybd_event($c,[byte][K]::MapVirtualKey($c,0),[uint32](($up*2) -bor [int]($ext -contains $n)),[UIntPtr]::Zero) }
@@ -27,6 +27,8 @@ function Open { Press 'Insert+Space' 700; $n=(Raw).Length; Press 'Ctrl+Shift+H' 
  while(((Get-Date)-$t).TotalMilliseconds -lt 6000){ $l=(Raw).Length; if($l -ne $len){$len=$l; $last=[int]((Get-Date)-$t).TotalMilliseconds}; if($last -and ((Get-Date)-$t).TotalMilliseconds -gt $last+2500){break}; Start-Sleep -Milliseconds 100 }
  $script:said=(((Raw).Substring([Math]::Min($n,(Raw).Length)) -split "`r`n" | Where-Object {$_ -and $_ -notlike '=== *'}) -join ' | ') -replace '\s+',' '; "    opened, last speech after $last ms: $said" }
 function To($letter,$text){ foreach($i in 1..12){ Press $letter 900; if($said -match $text){return} }; "STOPPED: $letter never reached '$text'"; "$Part`: $good passed, $($bad+1) failed"; exit 1 }
+# The Pause or Start button by position, since nothing can be read from the log while it's paused.
+function ToSwitch { Press 'Ctrl+Home' 900; Press 'B' 900 }
 function Fake($day,[int]$chars=200){ [IO.File]::WriteAllText("$dir\$day.txt",('x'*$chars),[Text.Encoding]::Unicode) }
 $title='JAWS Speech Log Control'; $j=New-Object -ComObject FreedomSci.JawsApi
 Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force
@@ -69,8 +71,8 @@ if($Part -eq 'delete'){
  foreach($i in 1..5){Press 'Tab' 900}; Press 'Tab' 900; Check 'the deleted row is gone' ($said -match 'December 24')
  To 'X' 'December 26'; Press 'Space'; To 'X' 'December 24'; Press 'Space'
  $hold=[IO.File]::Open("$dir\2026-12-24.txt",'Open','Read','None')
- To 'B' 'Delete selected'; Press 'Enter' 2500; Check 'asks about two' ($said -match 'Delete 2 logs\? They can.t be recovered'); Press 'Tab' 700; Press 'Enter' 3500
- Check 'a locked log is reported' ($said -match '1 log deleted\. 1 log couldn.t be deleted'); $hold.Dispose(); Check 'the locked one is kept' (Test-Path "$dir\2026-12-24.txt")
+ To 'B' 'Delete selected'; Press 'Enter' 2500; Check 'asks about two' ($said -match 'Delete 2 logs\? They can.t be recovered'); Check 'and names them' ($said -match 'December 26, 2026; December 24, 2026|December 24, 2026; December 26, 2026'); Press 'Tab' 700; Press 'Enter' 2500
+ Check 'a locked log is named in a message box' ([K]::Front() -eq 'Delete Logs' -and $said -match '1 log deleted\. 1 log couldn.t be deleted: December 24, 2026'); Press 'Enter' 3500; $hold.Dispose(); Press 'Ctrl+Home'; Press 'Down'; Press 'Down'; Check 'and on the page' ($said -match 'couldn.t be deleted: December 24') Check 'the locked one is kept' (Test-Path "$dir\2026-12-24.txt")
  Press 'Esc' 1500
 }
 if($Part -eq 'edge'){
@@ -100,6 +102,41 @@ if($Part -eq 'edge'){
  Press 'Tab' 700; Press 'Enter' 9000; $left=@(Get-ChildItem $dir -Filter '20*.txt'); Check "all deleted (left: $($left.Count))" ($left.Count -eq 0)
  $names=@($w.FindAll('Descendants',[Windows.Automation.Condition]::TrueCondition)|ForEach-Object{$_.Current.Name}); Check 'the empty page says so and has no Delete button' ($names -contains 'No logs.' -and $names -notcontains 'Delete selected logs' -and $names -contains 'Start logging')
  Press 'B' 700; Press 'Enter' 1500; Check 'starts again from the empty page' (-not (Test-Path "$dir\paused"))
+ Press 'Esc' 2000
+}
+function Text { Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes; $A=[Windows.Automation.AutomationElement]
+ $script:win=$A::RootElement.FindFirst('Children',(New-Object Windows.Automation.PropertyCondition ($A::NameProperty),$title)); if($win){@($win.FindAll('Descendants',[Windows.Automation.Condition]::TrueCondition)|ForEach-Object{$_.Current.Name})} }
+function Agrees($what){ $p=Test-Path "$dir\paused"; $x=Text; Check "$what (paused: $p)" ($(if($p){$x -contains 'Start logging' -and $x -contains 'Logging is paused.'}else{$x -contains 'Pause logging' -and $x -contains 'Logging is on.'})) }
+if($Part -eq 'safety'){
+ Fake '2026-12-24'; Fake '2026-12-25'; Fake '2026-12-26'
+ # The pause key with another program in front.
+ Open; Press 'Tab'; Press 'Tab'; Press 'Tab'; Press 'Tab'; Press 'Enter' 4000; Check 'Notepad is in front' ([K]::Front() -match 'Notepad')
+ Press 'Insert+Space' 700; Press 'Alt+H' 2500; Check 'the pause key leaves Notepad in front' ((Test-Path "$dir\paused") -and [K]::Front() -match 'Notepad')
+ Press 'Alt+F4' 4000; Check 'back on the page' ([K]::Front() -eq $title); Agrees 'the page caught up'
+ # The page's button, pressed on a page that is out of date: F5 brings back what it said when it was built.
+ ToSwitch; Press 'Enter' 2000; Check 'the button starts it' (-not (Test-Path "$dir\paused")); Agrees 'started'; Press 'Enter' 2000; Check 'and pauses it' (Test-Path "$dir\paused"); Agrees 'paused'
+ Press 'F5' 4000; "    after F5 the button says: $((Text) -match '^(Pause|Start) logging$')"; $null=$j.SayString('hidden words',$false); Start-Sleep 1; ToSwitch; Press 'Enter' 2500; Check 'nothing said while paused is saved' ((Raw) -notmatch 'hidden words')
+ "    after F5 and Enter, paused: $(Test-Path "$dir\paused")"
+ if(Test-Path "$dir\paused"){ Press 'Insert+Space' 700; Press 'Alt+H' 3500 }; Check 'still nothing after starting again' ((Raw) -notmatch 'hidden words'); Agrees 'after starting'
+ # Fast presses.
+ ToSwitch; foreach($n in 2,3,4,5){ foreach($i in 1..$n){Press 'Enter' 60 | Out-Null}; Start-Sleep -Milliseconds 2000; Agrees "$n fast presses" }
+ if(Test-Path "$dir\paused"){ Press 'Enter' 2000 }
+ # The pause key with the question open, then Cancel.
+ To 'X' 'December 25'; Press 'Space'; To 'B' 'Delete selected'; Press 'Enter' 2500; Press 'Insert+Space' 700; Press 'Alt+H' 2000; Press 'Esc' 4000
+ Check 'Cancel deletes nothing' (Test-Path "$dir\2026-12-25.txt"); Agrees 'after Cancel'; Press 'Insert+Space' 700; Press 'Alt+H' 4000; Agrees 'started again'
+ # Going back to a page from before a delete.
+ To 'X' 'December 25'; Press 'Space'; To 'B' 'Delete selected'; Press 'Enter' 2500; Press 'Tab' 700; Press 'Enter' 4000; Check 'one is deleted' (-not (Test-Path "$dir\2026-12-25.txt"))
+ Press 'Alt+Left' 3000; Check 'Alt+Left does nothing' ([K]::Front() -eq $title); $old=(Text) -contains 'Select December 25, 2026'; "    Alt+Left brought the old page back: $old"
+ if($old){ To 'X' 'December 25'; Press 'Space'; To 'B' 'Delete selected'; Press 'Enter' 3500; Check 'the old page is refused' ($said -match 'out of date') }
+ Check 'the others are still there' ((Test-Path "$dir\2026-12-24.txt") -and (Test-Path "$dir\2026-12-26.txt"))
+ Press 'Esc' 2000; Press 'Insert+Space' 700; Press 'Alt+H' 2500; Check 'the pause key does not reopen a closed page' ([K]::Front() -ne $title); Press 'Insert+Space' 700; Press 'Alt+H' 2000
+}
+if($Part -eq 'many'){
+ 1..400 | ForEach-Object { Fake ((Get-Date '2025-11-01').AddDays($_).ToString('yyyy-MM-dd')) 50 }
+ $pick='2025-11-05','2026-05-10','2026-12-04'; Open; $null=Text
+ foreach($d in $pick){ $n='Select '+([datetime]$d).ToString('MMMM d, yyyy'); $b=$win.FindFirst('Descendants',(New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty),$n)); $b.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle(); Start-Sleep -Milliseconds 400 }
+ $was=@(Get-ChildItem $dir -Filter '20*.txt'|ForEach-Object BaseName); Press 'Ctrl+End' 2000; Press 'Enter' 3500; Check 'the question names the three' ($said -match 'November 5, 2025' -and $said -match 'May 10, 2026' -and $said -match 'December 4, 2026')
+ Press 'Tab' 700; Press 'Enter' 5000; $now=@(Get-ChildItem $dir -Filter '20*.txt'|ForEach-Object BaseName); $gone=@($was|Where-Object{$now -notcontains $_}|Sort-Object) -join ','; Check "exactly those three are gone ($gone)" ($gone -eq ($pick -join ','))
  Press 'Esc' 2000
 }
 Check "the viewer's own address is never spoken ($leaks)" ($leaks -eq 0)

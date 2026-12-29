@@ -1,6 +1,6 @@
 # IN the VM, elevated, -STA, JAWS running: JAWS Speech Log Control, with real keys. The keys have to be sent
 # elevated, or JAWS doesn't act on them in its own Results Viewer. Clears the VM's log folder, so never run it on a PC in use.
-param([ValidateSet('main','delete','edge','safety','many')][string]$Part='main')
+param([ValidateSet('main','delete','edge','safety','many','guard','lock')][string]$Part='main')
 Add-Type @'
 using System; using System.Text; using System.Runtime.InteropServices;
 public static class K {
@@ -11,7 +11,7 @@ public static class K {
  public static string Front(){ var b=new StringBuilder(300); GetWindowText(GetForegroundWindow(),b,300); return b.ToString(); }
 }
 '@
-$vk=@{Tab=9;Enter=13;Shift=16;Ctrl=17;Alt=18;Esc=27;Space=32;End=35;Home=36;Left=37;Up=38;Right=39;Down=40;F5=116;Insert=45;F4=115}
+$vk=@{Tab=9;Enter=13;Shift=16;Ctrl=17;Alt=18;Esc=27;Space=32;End=35;Home=36;Left=37;Up=38;Right=39;Down=40;F5=116;R=82;Insert=45;F4=115}
 $ext='Down','Up','Home','End','Left','Right','Insert'
 function Code($n){ if($vk.ContainsKey($n)){$vk[$n]}else{[int][char]$n.ToUpper()} }
 function Key($n,[int]$up){ $c=Code $n; [K]::keybd_event($c,[byte][K]::MapVirtualKey($c,0),[uint32](($up*2) -bor [int]($ext -contains $n)),[UIntPtr]::Zero) }
@@ -72,7 +72,7 @@ if($Part -eq 'delete'){
  To 'X' 'December 26'; Press 'Space'; To 'X' 'December 24'; Press 'Space'
  $hold=[IO.File]::Open("$dir\2026-12-24.txt",'Open','Read','None')
  To 'B' 'Delete selected'; Press 'Enter' 2500; Check 'asks about two' ($said -match 'Delete 2 logs\? They can.t be recovered'); Check 'and names them' ($said -match 'December 26, 2026; December 24, 2026|December 24, 2026; December 26, 2026'); Press 'Tab' 700; Press 'Enter' 2500
- Check 'a locked log is named in a message box' ([K]::Front() -eq 'Delete Logs' -and $said -match '1 log deleted\. 1 log couldn.t be deleted: December 24, 2026'); Press 'Enter' 3500; $hold.Dispose(); Press 'Ctrl+Home'; Press 'Down'; Press 'Down'; Check 'and on the page' ($said -match 'couldn.t be deleted: December 24') Check 'the locked one is kept' (Test-Path "$dir\2026-12-24.txt")
+ Check 'a locked log is named in a message box' ([K]::Front() -eq 'Delete Logs' -and $said -match '1 log deleted\. 1 log couldn.t be deleted: December 24, 2026'); Press 'Enter' 3500; $hold.Dispose(); Press 'Ctrl+Home'; Press 'Down'; Press 'Down'; Check 'and on the page' ($said -match 'couldn.t be deleted: December 24'); Check 'the locked one is kept' (Test-Path "$dir\2026-12-24.txt")
  Press 'Esc' 1500
 }
 if($Part -eq 'edge'){
@@ -118,6 +118,8 @@ if($Part -eq 'safety'){
  Press 'F5' 4000; "    after F5 the button says: $((Text) -match '^(Pause|Start) logging$')"; $null=$j.SayString('hidden words',$false); Start-Sleep 1; ToSwitch; Press 'Enter' 2500; Check 'nothing said while paused is saved' ((Raw) -notmatch 'hidden words')
  "    after F5 and Enter, paused: $(Test-Path "$dir\paused")"
  if(Test-Path "$dir\paused"){ Press 'Insert+Space' 700; Press 'Alt+H' 3500 }; Check 'still nothing after starting again' ((Raw) -notmatch 'hidden words'); Agrees 'after starting'
+ # Reload, after the button changed.
+ ToSwitch; Press 'Enter' 2000; Press 'Ctrl+R' 4000; Check 'Ctrl+R leaves the page in front' ([K]::Front() -eq $title); Agrees 'after Ctrl+R'; Press 'Enter' 2000; Agrees 'and started again'
  # Fast presses.
  ToSwitch; foreach($n in 2,3,4,5){ foreach($i in 1..$n){Press 'Enter' 60 | Out-Null}; Start-Sleep -Milliseconds 2000; Agrees "$n fast presses" }
  if(Test-Path "$dir\paused"){ Press 'Enter' 2000 }
@@ -126,8 +128,7 @@ if($Part -eq 'safety'){
  Check 'Cancel deletes nothing' (Test-Path "$dir\2026-12-25.txt"); Agrees 'after Cancel'; Press 'Insert+Space' 700; Press 'Alt+H' 4000; Agrees 'started again'
  # Going back to a page from before a delete.
  To 'X' 'December 25'; Press 'Space'; To 'B' 'Delete selected'; Press 'Enter' 2500; Press 'Tab' 700; Press 'Enter' 4000; Check 'one is deleted' (-not (Test-Path "$dir\2026-12-25.txt"))
- Press 'Alt+Left' 3000; Check 'Alt+Left does nothing' ([K]::Front() -eq $title); $old=(Text) -contains 'Select December 25, 2026'; "    Alt+Left brought the old page back: $old"
- if($old){ To 'X' 'December 25'; Press 'Space'; To 'B' 'Delete selected'; Press 'Enter' 3500; Check 'the old page is refused' ($said -match 'out of date') }
+ Press 'Alt+Left' 3000; Check 'Alt+Left does nothing' ([K]::Front() -eq $title); Check 'nor does it bring back the old page' ((Text) -notcontains 'Select December 25, 2026')
  Check 'the others are still there' ((Test-Path "$dir\2026-12-24.txt") -and (Test-Path "$dir\2026-12-26.txt"))
  Press 'Esc' 2000; Press 'Insert+Space' 700; Press 'Alt+H' 2500; Check 'the pause key does not reopen a closed page' ([K]::Front() -ne $title); Press 'Insert+Space' 700; Press 'Alt+H' 2000
 }
@@ -138,6 +139,38 @@ if($Part -eq 'many'){
  $was=@(Get-ChildItem $dir -Filter '20*.txt'|ForEach-Object BaseName); Press 'Ctrl+End' 2000; Press 'Enter' 3500; Check 'the question names the three' ($said -match 'November 5, 2025' -and $said -match 'May 10, 2026' -and $said -match 'December 4, 2026')
  Press 'Tab' 700; Press 'Enter' 5000; $now=@(Get-ChildItem $dir -Filter '20*.txt'|ForEach-Object BaseName); $gone=@($was|Where-Object{$now -notcontains $_}|Sort-Object) -join ','; Check "exactly those three are gone ($gone)" ($gone -eq ($pick -join ','))
  Press 'Esc' 2000
+}
+if($Part -eq 'guard'){
+ # The page's functions, called the way a broken or old page would. Needs GuardPage.jss beside this script.
+ $set="$env:APPDATA\Freedom Scientific\JAWS\2027\Settings\enu"; Copy-Item "$PSScriptRoot\GuardPage.jss" $set -Force
+ $m="$set\myExtensions.jss"; $x=[IO.File]::ReadAllText($m); if($x -notmatch 'GuardPage'){ [IO.File]::WriteAllText($m,$x.Replace('use "SpeechLog.jsb"',"use `"GuardPage.jsb`"`r`nuse `"SpeechLog.jsb`"")) }
+ foreach($f in 'GuardPage','myExtensions'){ $p=Start-Process 'C:\Program Files\Freedom Scientific\JAWS\2027\scompile.exe' -ArgumentList "`"$set\$f.jss`"" -PassThru -Wait -WindowStyle Hidden; if($p.ExitCode){"STOPPED: $f did not compile"; exit 1} }
+ $null=$j.RunFunction('ReloadAllConfigs'); Start-Sleep 3
+ 1..400 | ForEach-Object { Fake ((Get-Date '2025-11-01').AddDays($_).ToString('yyyy-MM-dd')) 50 }
+ function Logs { @(Get-ChildItem $dir -Filter '20*.txt').Count }
+ function TestPage { $null=$j.RunScript('GuardPage'); Start-Sleep 5 }
+ $null=$j.RunScript('SpeechLogControl'); Start-Sleep 5; Press 'Insert+Space' 700; Press 'Alt+H' 4000; Check 'paused' (Test-Path "$dir\paused")
+ TestPage; $n=(Raw).Length; $null=$j.SayString('hidden words',$false); Start-Sleep 1; Press 'Ctrl+Home' 700; Press 'B' 700; Press 'Enter' 2500
+ Check 'the test page is up' ((Text) -contains 'pause again'); Check 'pausing again saves nothing' ((Raw).Length -eq $n)
+ Press 'Insert+Space' 700; Press 'Alt+H' 4000; Check 'nor after starting' ((Raw) -notmatch 'hidden words')
+ TestPage; Press 'Ctrl+Home' 700
+ foreach($w in 'middle missing','first missing','wrong count'){ To 'B' $w; Press 'Enter' 3500; Check "$w is refused" ($said -match 'get the whole selection'); Check '  no question, nothing deleted' ([K]::Front() -eq $title -and (Logs) -eq 401) }
+ To 'B' 'good'; Press 'Enter' 3500; Check 'a whole selection asks' ($said -match 'Delete 2 logs'); Press 'Esc' 1500
+ To 'B' 'old page'; Press 'Enter' 5000; Check 'an old page is refused' ($said -match 'out of date'); Check '  nothing deleted' ((Logs) -eq 401)
+ # The status while nothing can be saved.
+ $hold=[IO.File]::Open($log,'Open','Read','None'); $null=$j.SayString('waiting words',$false); Start-Sleep 8; $null=$j.RunScript('SpeechLogControl'); Start-Sleep 5; $x=Text; $hold.Dispose()
+ Check 'the page says nothing can be saved' ($x -contains 'Logging is on, but nothing can be saved right now.'); Start-Sleep 7; Check 'and it is saved once it can be' ((Raw) -match 'waiting words')
+ Press 'Esc' 1500
+}
+if($Part -eq 'lock'){
+ # Windows locks while the question is open.
+ $sid=(Get-Process -Id $PID).SessionId; $act=New-ScheduledTaskAction -Execute cmd.exe -Argument "/c tsdiscon $sid & ping -n 3 127.0.0.1 & tscon $sid /dest:console"
+ $null=Register-ScheduledTask relog -Action $act -User SYSTEM -RunLevel Highest -Force
+ Fake '2026-12-24'; Fake '2026-12-25'; Open; To 'X' 'December 25'; Press 'Space'; To 'B' 'Delete selected'; Press 'Enter' 2500; Check 'asks' ([K]::Front() -eq 'Delete Logs')
+ rundll32.exe user32.dll,LockWorkStation; Start-Sleep 8; Check 'Windows is locked' ([bool](Get-Process LogonUI -ErrorAction SilentlyContinue)); Start-ScheduledTask relog; Start-Sleep 12
+ Check 'nothing went while locked' ((Test-Path "$dir\2026-12-25.txt") -and (Test-Path "$dir\2026-12-24.txt")); Check 'the question is still in front' ([K]::Front() -eq 'Delete Logs')
+ Press 'Tab' 700; Press 'Enter' 4000; Check 'OK deletes that log' (-not (Test-Path "$dir\2026-12-25.txt")); Check 'and only that log' (Test-Path "$dir\2026-12-24.txt"); Check 'the result is said' ($said -match '1 log deleted')
+ Press 'Esc' 1500
 }
 Check "the viewer's own address is never spoken ($leaks)" ($leaks -eq 0)
 "$Part`: $good passed, $bad failed"

@@ -462,7 +462,7 @@ endFunction
 ; Builds the page. The link comes first because the viewer drops HTML that comes before any other text. The page
 ; takes the start of its own links from it and removes it. JAWS reads from the top again each time the page changes,
 ; so the Pause and Start button changes its own text instead. Without a title, JAWS can read out the viewer's own
-; address for the page, which holds the whole page as code. F5 and Alt+Left are turned off: they bring back
+; address for the page, which holds the whole page as code. The reload and back keys are turned off: they bring back
 ; an older page, or a Windows prompt about an app for the page's address.
 ; result is what the last delete did. It's on the page too, in case reading the page cuts the message off.
 void function SpeechLogControlShow(string result)
@@ -500,7 +500,7 @@ UserBufferAddTextResultsViewer("<h1 id='slTitle'>" + SpeechLog_ControlTitle + "<
 	+ "[].slice.call(list.querySelectorAll('input:checked')).forEach(function(box){marks[box.value-1]='y'});"
 	+ "var parts=marks.join('').match(/.{1,180}/g),picked=list.querySelectorAll('input:checked').length;"
 	+ "parts.forEach(function(part,place){setTimeout(function(){location.href=start+'SpeechLogControlDelete(\"'+part+'\",'+place+','+parts.length+','+picked+'," + IntToString(SpeechLog_PageNumber) + ")'},place*300)})};"
-	+ "document.addEventListener('keydown',function(e){if(e.key=='F5'||(e.altKey&&(e.key=='ArrowLeft'||e.key=='ArrowRight')))e.preventDefault()});"
+	+ "document.addEventListener('keydown',function(e){if(e.key=='F5'||e.key.indexOf('Browser')==0||(e.ctrlKey&&e.key.toLowerCase()=='r')||(e.altKey&&(e.key=='ArrowLeft'||e.key=='ArrowRight')))e.preventDefault()});"
 	+ "state()})()</script>")
 endFunction
 
@@ -518,6 +518,8 @@ if SpeechLogControlIsAsking() then
 	return
 endIf
 SpeechLogCheckPause()
+; The page is about to be built, so SpeechLogPoll needn't.
+SpeechLog_PageStale = false
 SpeechLogPoll()
 SpeechLogControlShow("")
 endScript
@@ -647,6 +649,8 @@ endIf
 if SpeechLogKeysBlocked() then
 	return
 endIf
+; The page is built again below, so SpeechLogPoll needn't.
+SpeechLog_PageStale = false
 SpeechLogPoll()
 fso = SpeechLogGetFileSystem()
 if !fso || !fso.FolderExists(SpeechLogGetFolder()) then

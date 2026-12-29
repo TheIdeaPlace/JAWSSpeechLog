@@ -130,7 +130,7 @@ count. `viewer\SpeechLogViewer.Tests` holds the parser tests (`dotnet test`).
 ## Testing JAWS Speech Log Control
 
 `tests\control.ps1` runs in a test VM with JAWS running, elevated, once each with `-Part main`,
-`delete`, `edge`, `safety` and `many`. It clears the log folder, so never run it on a PC in use. Keys sent from a
+`delete`, `edge`, `safety`, `many`, `guard` and `lock`. `guard` needs `GuardPage.jss` beside it. It clears the log folder, so never run it on a PC in use. Keys sent from a
 program that isn't elevated don't reach JAWS in the Results Viewer.
 
 ## Running the script tests

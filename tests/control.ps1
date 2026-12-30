@@ -27,11 +27,13 @@ $script:leaks=0; $script:bad=0; $script:good=0
 function Check($what,$ok){ if($ok){$script:good++; "PASS $what"}else{$script:bad++; "FAIL $what"} }
 # Opens the page, and says how long JAWS took to read its top for the last time. Keys pressed before that go back to the top.
 function Open { Press 'Insert+Space' 700; $n=(Raw).Length; Press 'Ctrl+Shift+H' 0; $t=Get-Date; $last=0; $len=$n
- while(((Get-Date)-$t).TotalMilliseconds -lt 6000){ $l=(Raw).Length; if($l -ne $len){$len=$l; $last=[int]((Get-Date)-$t).TotalMilliseconds}; if($last -and ((Get-Date)-$t).TotalMilliseconds -gt $last+2500){break}; Start-Sleep -Milliseconds 100 }
+ while(((Get-Date)-$t).TotalMilliseconds -lt $(if($Busy){45000}else{6000})){ $l=(Raw).Length; if($l -ne $len){$len=$l; $last=[int]((Get-Date)-$t).TotalMilliseconds}; if($last -and ((Get-Date)-$t).TotalMilliseconds -gt $last+$(if($Busy){9000}else{2500})){break}; Start-Sleep -Milliseconds 100 }
  $script:said=(((Raw).Substring([Math]::Min($n,(Raw).Length)) -split "`r`n" | Where-Object {$_ -and $_ -notlike '=== *'}) -join ' | ') -replace '\s+',' '; "    opened, last speech after $last ms: $said" }
 function To($letter,$text){ foreach($i in 1..12){ Press $letter 900; if($said -match $text){return} }; "STOPPED: $letter never reached '$text'"; $load | Stop-Process -Force; "$Part`: $good passed, $($bad+1) failed"; exit 1 }
 # -Busy keeps every processor working, since the page changes its text by time and JAWS speaks while it loads.
 $load=@(); function Busy { if($Busy){ $script:load=@(1..([Environment]::ProcessorCount*2)|ForEach-Object{ Start-Process powershell -ArgumentList '-NoProfile -Command while(1){}' -WindowStyle Hidden -PassThru }) } }
+# The spoken result. The page's own copy ends with a period.
+$result='(^|\| ?)1 log deleted ?(\||$)'
 # The Pause or Start button by position, since nothing can be read from the log while it's paused.
 function ToSwitch { Press 'Ctrl+Home' 900; Press 'B' 900 }
 function Fake($day,[int]$chars=200){ [IO.File]::WriteAllText("$dir\$day.txt",('x'*$chars),[Text.Encoding]::Unicode) }
@@ -72,7 +74,7 @@ if($Part -eq 'delete'){
  Press 'Enter' 2000; Check 'Cancel keeps it' (Test-Path "$dir\2026-12-25.txt"); Check 'back on the page' ([K]::Front() -eq $title)
  Check 'the question has its own title' ($said -notmatch 'data:')
  Press 'Enter' 2500; Press 'Esc' 1500; Check 'Escape keeps it and the page' ((Test-Path "$dir\2026-12-25.txt") -and [K]::Front() -eq $title)
- Press 'Enter' 2500; Press 'Tab' 700; Press 'Enter' 3500; Check 'OK deletes it' (-not (Test-Path "$dir\2026-12-25.txt")); Check 'only that one' ((Test-Path "$dir\2026-12-24.txt") -and (Test-Path "$dir\2026-12-26.txt")); Check 'result is said' ($said -match '1 log deleted')
+ Press 'Enter' 2500; Press 'Tab' 700; Press 'Enter' 3500; Check 'OK deletes it' (-not (Test-Path "$dir\2026-12-25.txt")); Check 'only that one' ((Test-Path "$dir\2026-12-24.txt") -and (Test-Path "$dir\2026-12-26.txt")); Check 'result is said' ($said -match $result)
  Check 'the page is read again from the top' ($said -match '1 log deleted.*JAWS Speech Log Control')
  foreach($i in 1..5){Press 'Tab' 900}; Press 'Tab' 900; Check 'the deleted row is gone' ($said -match 'December 24')
  To 'X' 'December 26'; Press 'Space'; To 'X' 'December 24'; Press 'Space'
@@ -177,7 +179,7 @@ if($Part -eq 'lock'){
  Fake '2026-12-24'; Fake '2026-12-25'; Open; To 'X' 'December 25'; Press 'Space'; To 'B' 'Delete selected'; Press 'Enter' 2500; Check 'asks' ([K]::Front() -eq 'Delete Logs')
  rundll32.exe user32.dll,LockWorkStation; Start-Sleep 8; Check 'Windows is locked' ([bool](Get-Process LogonUI -ErrorAction SilentlyContinue)); Start-ScheduledTask relog; Start-Sleep 12
  Check 'nothing went while locked' ((Test-Path "$dir\2026-12-25.txt") -and (Test-Path "$dir\2026-12-24.txt")); Check 'the question is still in front' ([K]::Front() -eq 'Delete Logs')
- Press 'Tab' 700; Press 'Enter' 4000; Check 'OK deletes that log' (-not (Test-Path "$dir\2026-12-25.txt")); Check 'and only that log' (Test-Path "$dir\2026-12-24.txt"); Check 'the result is said' ($said -match '1 log deleted')
+ Press 'Tab' 700; Press 'Enter' 4000; Check 'OK deletes that log' (-not (Test-Path "$dir\2026-12-25.txt")); Check 'and only that log' (Test-Path "$dir\2026-12-24.txt"); Check 'the result is said' ($said -match $result)
  Check 'and it is on the page' ((Text) -contains '1 log deleted.')
  Press 'Esc' 1500 }
 }
@@ -209,8 +211,8 @@ if($Part -eq 'read'){
 if($Part -eq 'result'){
  # The spoken result comes while the page is being built again, so once isn't proof.
  Busy
- foreach($i in 1..$Rounds){ Fake '2026-12-25'; Open; if($Busy){Start-Sleep 5}; To 'X' 'December 25'; Press 'Space'; To 'B' 'Delete selected'; Press 'Enter' 3000; Press 'Tab' 1000; Press 'Enter' $(if($Busy){9000}else{5000})
-  Check "round $i`: deleted" (-not (Test-Path "$dir\2026-12-25.txt")); Check "round $i`: the result is said" ($said -match '1 log deleted'); Check "round $i`: and on the page" ((Text) -contains '1 log deleted.'); Press 'Esc' 1500 }
+ foreach($i in 1..$Rounds){ Fake '2026-12-25'; Open; To 'X' 'December 25'; Press 'Space'; To 'B' 'Delete selected'; Press 'Enter' 3000; Press 'Tab' 1000; Press 'Enter' $(if($Busy){9000}else{5000})
+  Check "round $i`: deleted" (-not (Test-Path "$dir\2026-12-25.txt")); Check "round $i`: the result is said" ($said -match $result); Check "round $i`: and on the page" ((Text) -contains '1 log deleted.'); Press 'Esc' 1500 }
 }
 $load | Stop-Process -Force
 Check "the viewer's own address is never spoken ($leaks)" ($leaks -eq 0)

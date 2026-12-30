@@ -656,7 +656,10 @@ if ExMessageBox(question, SpeechLog_QuestionTitle, MB_OKCANCEL|MB_ICONWARNING|MB
 	return
 endIf
 ; Windows can have been locked meanwhile. Without files to look at, every log would seem to be gone.
+; When Windows was locked while the question was open, JAWS empties its history as soon as this function ends, so
+; whatever is said from here on is read from the history first.
 if SpeechLogKeysBlocked() then
+	SpeechLogPoll()
 	return
 endIf
 ; The page is built again below, so SpeechLogPoll needn't.
@@ -665,6 +668,7 @@ SpeechLogPoll()
 fso = SpeechLogGetFileSystem()
 if !fso || !fso.FolderExists(SpeechLogGetFolder()) then
 	SayMessage(ot_error, "The logs can't be deleted right now")
+	SpeechLogPoll()
 	return
 endIf
 for i = 1 to count
@@ -698,6 +702,5 @@ if keptCount then
 endIf
 SpeechLogControlShow(result + ".", false)
 SayMessage(ot_status, result)
-; When Windows was locked while the question was open, JAWS empties its history as soon as this function ends.
 SpeechLogPoll()
 endFunction

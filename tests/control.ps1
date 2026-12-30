@@ -1,6 +1,6 @@
 # IN the VM, elevated, -STA, JAWS running: JAWS Speech Log Control, with real keys. The keys have to be sent
 # elevated, or JAWS doesn't act on them in its own Results Viewer. Clears the VM's log folder, so never run it on a PC in use.
-param([ValidateSet('main','delete','edge','safety','many','guard','lock','read')][string]$Part='main', [switch]$Busy)
+param([ValidateSet('main','delete','edge','safety','many','guard','lock','read','result')][string]$Part='main', [switch]$Busy, [int]$Rounds=4)
 Add-Type @'
 using System; using System.Text; using System.Runtime.InteropServices;
 public static class K {
@@ -29,16 +29,19 @@ function Check($what,$ok){ if($ok){$script:good++; "PASS $what"}else{$script:bad
 function Open { Press 'Insert+Space' 700; $n=(Raw).Length; Press 'Ctrl+Shift+H' 0; $t=Get-Date; $last=0; $len=$n
  while(((Get-Date)-$t).TotalMilliseconds -lt 6000){ $l=(Raw).Length; if($l -ne $len){$len=$l; $last=[int]((Get-Date)-$t).TotalMilliseconds}; if($last -and ((Get-Date)-$t).TotalMilliseconds -gt $last+2500){break}; Start-Sleep -Milliseconds 100 }
  $script:said=(((Raw).Substring([Math]::Min($n,(Raw).Length)) -split "`r`n" | Where-Object {$_ -and $_ -notlike '=== *'}) -join ' | ') -replace '\s+',' '; "    opened, last speech after $last ms: $said" }
-function To($letter,$text){ foreach($i in 1..12){ Press $letter 900; if($said -match $text){return} }; "STOPPED: $letter never reached '$text'"; "$Part`: $good passed, $($bad+1) failed"; exit 1 }
+function To($letter,$text){ foreach($i in 1..12){ Press $letter 900; if($said -match $text){return} }; "STOPPED: $letter never reached '$text'"; $load | Stop-Process -Force; "$Part`: $good passed, $($bad+1) failed"; exit 1 }
+# -Busy keeps every processor working, since the page changes its text by time and JAWS speaks while it loads.
+$load=@(); function Busy { if($Busy){ $script:load=@(1..([Environment]::ProcessorCount*2)|ForEach-Object{ Start-Process powershell -ArgumentList '-NoProfile -Command while(1){}' -WindowStyle Hidden -PassThru }) } }
 # The Pause or Start button by position, since nothing can be read from the log while it's paused.
 function ToSwitch { Press 'Ctrl+Home' 900; Press 'B' 900 }
 function Fake($day,[int]$chars=200){ [IO.File]::WriteAllText("$dir\$day.txt",('x'*$chars),[Text.Encoding]::Unicode) }
 $title='JAWS Speech Log Control'; $j=New-Object -ComObject FreedomSci.JawsApi
 Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force
-Get-ChildItem $dir -ErrorAction SilentlyContinue | Where-Object { $_.FullName -ne $log } | Remove-Item -Force
+# A stopped run can leave logging paused. JAWS has to be told before the file goes, or it stays paused.
 if(Test-Path "$dir\paused"){ $null=$j.RunScript('ToggleSpeechLog'); Start-Sleep 2; Remove-Item "$dir\paused" -ErrorAction SilentlyContinue }
+Get-ChildItem $dir -ErrorAction SilentlyContinue | Where-Object { $_.FullName -ne $log } | Remove-Item -Force
 # JAWS takes a while to start. Until it says its own lines and keeps quiet, keys are lost.
-$n=-1; foreach($i in 1..40){ $null=$j.SayString("ready $i",$false); Start-Sleep 1; if((Raw) -match "ready $i\b"){$n=$i;break} }; if($n -lt 0){'JAWS is not logging'; exit 1}
+$n=-1; $run=Get-Random -Maximum 999999; foreach($i in 1..40){ $null=$j.SayString("ready $run $i",$false); Start-Sleep 1; if((Raw) -match "ready $run $i\b"){$n=$i;break} }; if($n -lt 0){'JAWS is not logging'; exit 1}
 (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2
 if($Part -eq 'main'){
  Fake '2026-12-24' 45000; Fake '2026-12-25' 900000; Fake '2026-12-26'; Set-Content "$dir\notes.txt" 'mine'; Fake '2026-13-40'
@@ -166,14 +169,17 @@ if($Part -eq 'guard'){
  Press 'Esc' 1500
 }
 if($Part -eq 'lock'){
- # Windows locks while the question is open.
+ # Windows locks while the question is open. JAWS empties its history once the delete is done, so the result has to be
+ # read from it before that. Run it several times: -Rounds 8.
  $sid=(Get-Process -Id $PID).SessionId; $act=New-ScheduledTaskAction -Execute cmd.exe -Argument "/c tsdiscon $sid & ping -n 3 127.0.0.1 & tscon $sid /dest:console"
  $null=Register-ScheduledTask relog -Action $act -User SYSTEM -RunLevel Highest -Force
+ foreach($round in 1..$Rounds){ "  round $round"
  Fake '2026-12-24'; Fake '2026-12-25'; Open; To 'X' 'December 25'; Press 'Space'; To 'B' 'Delete selected'; Press 'Enter' 2500; Check 'asks' ([K]::Front() -eq 'Delete Logs')
  rundll32.exe user32.dll,LockWorkStation; Start-Sleep 8; Check 'Windows is locked' ([bool](Get-Process LogonUI -ErrorAction SilentlyContinue)); Start-ScheduledTask relog; Start-Sleep 12
  Check 'nothing went while locked' ((Test-Path "$dir\2026-12-25.txt") -and (Test-Path "$dir\2026-12-24.txt")); Check 'the question is still in front' ([K]::Front() -eq 'Delete Logs')
  Press 'Tab' 700; Press 'Enter' 4000; Check 'OK deletes that log' (-not (Test-Path "$dir\2026-12-25.txt")); Check 'and only that log' (Test-Path "$dir\2026-12-24.txt"); Check 'the result is said' ($said -match '1 log deleted')
- Press 'Esc' 1500
+ Check 'and it is on the page' ((Text) -contains '1 log deleted.')
+ Press 'Esc' 1500 }
 }
 if($Part -eq 'read'){
  # What JAWS reads on the page after a change. Nothing is logged while paused, so this copies JAWS's Speech History.
@@ -186,10 +192,9 @@ if($Part -eq 'read'){
   $h=Heard 'Up'; "    status: $h"; Check "$what`: status" (($h -split ' \| ' | Where-Object { $_ -match 'Logging is' } | Select-Object -Last 1) -match $s)
   $h=Heard 'Down'; "    button: $h"; Check "$what`: button" (($h -split ' \| ' | Where-Object { $_ -match '(Pause|Start) logging' } | Select-Object -Last 1) -match $(if($on){'Pause logging'}else{'Start logging'})) }
  Fake '2026-12-24'; Fake '2026-12-25'; Fake '2026-12-26'
- # -Busy keeps every processor working, since the page changes its text by time.
- $load=@(); if($Busy){ $load=@(1..([Environment]::ProcessorCount*2)|ForEach-Object{ Start-Process powershell -ArgumentList '-NoProfile -Command while(1){}' -WindowStyle Hidden -PassThru }) }
- Open; Press 'B'; foreach($i in 1..4){ Press 'Enter' 2000; Reads "round $i, paused" $false; Press 'Enter' 2000; Reads "round $i, started" $true }
- Press 'Esc' 1500; Press 'Insert+Space' 700; Press 'Alt+H' 1500; $null=$j.RunScript('SpeechLogControl'); Start-Sleep 5; Press 'Ctrl+Home' 700; Press 'B' 700; Press 'Enter' 2000; Reads 'opened while paused, started' $true; $load | Stop-Process -Force
+ Busy
+ Open; Press 'B'; foreach($i in 1..$Rounds){ Press 'Enter' 2000; Reads "round $i, paused" $false; Press 'Enter' 2000; Reads "round $i, started" $true }
+ Press 'Esc' 1500; Press 'Insert+Space' 700; Press 'Alt+H' 1500; $null=$j.RunScript('SpeechLogControl'); foreach($i in 1..60){ if((Text) -contains 'Start logging'){break}; Start-Sleep 1 }; Start-Sleep $(if($Busy){20}else{4}); Press 'Ctrl+Home' 700; Press 'B' 700; Press 'Enter' 2000; Reads 'opened while paused, started' $true; $load | Stop-Process -Force
  # Check boxes stay checked through the pause key, and not through opening the page again.
  To 'X' 'December 25'; Press 'Space'; Press 'Insert+Space' 700; Press 'Alt+H' 3500; Press 'Insert+Space' 700; Press 'Alt+H' 4500
  To 'X' 'December 25'; Check 'still checked after the pause key, twice' ($said -match 'December 25, 2026 check box checked'); To 'X' 'December 24'; Check 'and only that one' ($said -match 'not checked')
@@ -201,5 +206,12 @@ if($Part -eq 'read'){
  Check 'only that one is deleted' (-not (Test-Path "$dir\2026-12-25.txt") -and (Test-Path "$dir\2026-12-26.txt") -and (Test-Path $log)); Fake '2026-12-25'
  Press 'Esc' 1500; Open; To 'X' 'December 25'; Check 'opening the page again starts with nothing checked' ($said -match 'not checked'); Press 'Esc' 1500
 }
+if($Part -eq 'result'){
+ # The spoken result comes while the page is being built again, so once isn't proof.
+ Busy
+ foreach($i in 1..$Rounds){ Fake '2026-12-25'; Open; if($Busy){Start-Sleep 5}; To 'X' 'December 25'; Press 'Space'; To 'B' 'Delete selected'; Press 'Enter' 3000; Press 'Tab' 1000; Press 'Enter' $(if($Busy){9000}else{5000})
+  Check "round $i`: deleted" (-not (Test-Path "$dir\2026-12-25.txt")); Check "round $i`: the result is said" ($said -match '1 log deleted'); Check "round $i`: and on the page" ((Text) -contains '1 log deleted.'); Press 'Esc' 1500 }
+}
+$load | Stop-Process -Force
 Check "the viewer's own address is never spoken ($leaks)" ($leaks -eq 0)
 "$Part`: $good passed, $bad failed"

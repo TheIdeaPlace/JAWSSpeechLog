@@ -698,4 +698,6 @@ if keptCount then
 endIf
 SpeechLogControlShow(result + ".", false)
 SayMessage(ot_status, result)
+; When Windows was locked while the question was open, JAWS empties its history as soon as this function ends.
+SpeechLogPoll()
 endFunction

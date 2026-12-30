@@ -59,12 +59,44 @@ lost.
   compiled `.jsb` still loads the speech log, that file is renamed, because JAWS would show a
   script load error.
 - The layered keys are Insert+Space (or JAWSKey+Space), then Alt+H to pause or resume, and
-  Alt+Shift+H to open today's log. The log opens in Notepad, started directly: through File
+  Alt+Shift+H to open today's log, and Ctrl+Shift+H for JAWS Speech Log Control. JAWS uses
+  Ctrl+H there itself, to copy its Speech History. A log opens in Notepad, started directly: through File
   Explorer the window did not come to the front.
 - Pausing writes a file named `paused` in the log folder, so a pause outlasts a JAWS restart.
   What is said while paused is never logged. If JAWS starts while Windows is locked, it can't
   see that file yet, so nothing is written until it has looked. The keys decline while Windows
   is locked or at an administrator prompt, because they couldn't save the pause.
+
+## JAWS Speech Log Control
+
+Insert+Space, then Ctrl+Shift+H opens a page in JAWS's Results Viewer, the window Speech
+History uses. The page is HTML, so it has a real button, check boxes and links.
+
+- JAWS turns text added with a function into a link that starts with `jaws:` and an internal
+  code. The page takes that start from its first link, removes the link, and uses the start for
+  its own links and buttons. The code isn't written into the scripts, since it belongs to JAWS.
+- That first link has to be added before the HTML. The viewer drops HTML that comes before any
+  other text.
+- JAWS reads from the top each time the page is built. So the Pause and Start button changes its
+  own text. The page is built again after a delete, when its key is pressed again, and when the
+  pause key was used while it was open. In that last case it waits until the page is in front,
+  because building it brings it to the front.
+- The button changes its text 300 ms after it calls JAWS. When the text changed at the same moment,
+  JAWS kept reading the old text, "Logging is on", after a pause.
+- The page keeps the checked days in `window.name`, so they stay checked when it's built again
+  after the pause key or a missing log. Opening the page with its key starts with none checked.
+- The page has a title. Without one, JAWS can read out the viewer's address for the page, which
+  holds the whole page as code.
+- JAWS ignores a call from a page that is longer than about 250 characters. So the selection goes
+  over as one letter for each log, in parts of 180. Nothing is deleted unless every part came,
+  in order, from the newest page, and as many logs are selected as the page counted.
+- Only files named like `2026-12-25.txt` are listed, and only those can be deleted. The days are
+  settled before the question is asked, and the page isn't built again while it's open. The
+  question names the days when there are five or fewer.
+- The page asks for paused or started, never for the other one, and asking for what's already so
+  changes nothing. So a page that is out of date can't save what was said during a pause.
+- Deleting is permanent, because a log can hold a password that JAWS spoke.
+- JAWS reads the top of the page twice when it opens. It does the same with Speech History.
 
 ## Viewer
 
@@ -98,6 +130,12 @@ count. `viewer\SpeechLogViewer.Tests` holds the parser tests (`dotnet test`).
 - Simulated typing in a test VM is not echoed by JAWS, so typed letters need a person to
   check. Not tested: a full disk, other JAWS versions, and the Speech History warning as JAWS
   starts.
+
+## Testing JAWS Speech Log Control
+
+`tests\control.ps1` runs in a test VM with JAWS running, elevated, once each with `-Part main`,
+`delete`, `edge`, `safety`, `many`, `guard`, `lock`, `read` and `result`. `-Rounds` repeats the last three, and `-Busy` runs `read` and `result` with every processor loaded. `guard` needs `GuardPage.jss` beside it. It clears the log folder, so never run it on a PC in use. Keys sent from a
+program that isn't elevated don't reach JAWS in the Results Viewer.
 
 ## Running the script tests
 

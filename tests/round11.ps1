@@ -1,12 +1,12 @@
 # Host: build 2. Installer cases, then JAWS with part 1, a JAWS restart, and part 2.
 # Needs vmtest: set VMTEST_PS1 to vmtest.ps1, and VMTEST_CWD to the folder it runs from.
 # -Part core or lock runs half of it, about 15 minutes each.
-param([ValidateSet('all','core','lock')][string]$Part='all')
+param([ValidateSet('all','core','lock')][string]$Part='all', [string]$Task='jawslog')
 $env:PSModulePath=[Environment]::GetEnvironmentVariable('PSModulePath','Machine')
 if (-not $env:VMTEST_PS1) { throw 'Set VMTEST_PS1 to the full path of vmtest.ps1.' }
 if ($env:VMTEST_CWD) { Set-Location $env:VMTEST_CWD }
 $S=$PSScriptRoot
-function VT { & powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $env:VMTEST_PS1 @args -Task jawslog 2>&1 | ForEach-Object { "$_" } }
+function VT { & powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $env:VMTEST_PS1 @args -Task $Task 2>&1 | ForEach-Object { "$_" } }
 VT begin
 VT run 'taskkill /f /im jfw.exe' -Elevated
 VT deploy "$S\..\src" -Name speechlog4

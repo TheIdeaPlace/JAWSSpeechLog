@@ -1,4 +1,4 @@
-JAWS Speech Log, version 0.1.1.
+JAWS Speech Log, version 0.1.2.
 
 At times I need more than the 500 lines of JAWS speech history. With
 information coming at me from so many places these days, I also figured that
@@ -28,6 +28,18 @@ in %LOCALAPPDATA%\JAWS Speech Log, one file per day.
 
 Press Insert+Space, then Alt+H to pause or resume. A pause lasts through a
 JAWS restart. Press Insert+Space, then Alt+Shift+H to open today's log.
+
+JAWS SPEECH LOG CONTROL
+
+Press Insert+Space, then Ctrl+Shift+H. This opens a page with everything for
+the logs in one place. Escape closes it.
+
+- Pause logging, or Start logging: one button, which shows whichever applies.
+- A link for each day's log, newest first. Enter opens it in Notepad.
+- A check box after each link, to select that log.
+- Delete selected logs: asks first. Deleted logs can't be recovered. If you
+  delete today's log, a new one starts with the next thing JAWS says, unless
+  logging is paused.
 
 TO READ THE LOGS
 

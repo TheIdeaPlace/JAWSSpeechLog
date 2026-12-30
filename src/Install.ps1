@@ -9,7 +9,8 @@ if (-not (Test-Path "$jaws\scompile.exe") -or -not (Test-Path $dst)) { throw "JA
 $useLine = 'use "SpeechLog.jsb" ; JAWS speech log'
 $ext = "$dst\myExtensions.jss"; $extBin = "$dst\myExtensions.jsb"; $jkm = "$dst\Default.JKM"
 $keys = 'JAWSKey+Space&Alt+H=ToggleSpeechLog', 'Insert+Space&Alt+H=ToggleSpeechLog',
-    'JAWSKey+Space&Alt+Shift+H=OpenSpeechLog', 'Insert+Space&Alt+Shift+H=OpenSpeechLog'
+    'JAWSKey+Space&Alt+Shift+H=OpenSpeechLog', 'Insert+Space&Alt+Shift+H=OpenSpeechLog',
+    'JAWSKey+Space&Control+Shift+H=SpeechLogControl', 'Insert+Space&Control+Shift+H=SpeechLogControl'
 
 # Reads a file with the encoding it has, so it can be written back the same way.
 function Read-Text([string]$Path) {

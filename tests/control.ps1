@@ -1,6 +1,6 @@
 # IN the VM, elevated, -STA, JAWS running: JAWS Speech Log Control, with real keys. The keys have to be sent
 # elevated, or JAWS doesn't act on them in its own Results Viewer. Clears the VM's log folder, so never run it on a PC in use.
-param([ValidateSet('main','delete','edge','safety','many','guard','lock')][string]$Part='main')
+param([ValidateSet('main','delete','edge','safety','many','guard','lock','read')][string]$Part='main')
 Add-Type @'
 using System; using System.Text; using System.Runtime.InteropServices;
 public static class K {
@@ -174,6 +174,27 @@ if($Part -eq 'lock'){
  Check 'nothing went while locked' ((Test-Path "$dir\2026-12-25.txt") -and (Test-Path "$dir\2026-12-24.txt")); Check 'the question is still in front' ([K]::Front() -eq 'Delete Logs')
  Press 'Tab' 700; Press 'Enter' 4000; Check 'OK deletes that log' (-not (Test-Path "$dir\2026-12-25.txt")); Check 'and only that log' (Test-Path "$dir\2026-12-24.txt"); Check 'the result is said' ($said -match '1 log deleted')
  Press 'Esc' 1500
+}
+if($Part -eq 'read'){
+ # What JAWS reads on the page after a change. Nothing is logged while paused, so this copies JAWS's Speech History.
+ Add-Type -AssemblyName System.Windows.Forms
+ function Heard([string[]]$Keys){ [Windows.Forms.Clipboard]::Clear(); Press 'Insert+Space' 500 | Out-Null; Press 'Ctrl+H' 900 | Out-Null; $a=[Windows.Forms.Clipboard]::GetText().TrimEnd()
+  foreach($k in $Keys){ Press $k 900 | Out-Null }; [Windows.Forms.Clipboard]::Clear(); Press 'Insert+Space' 500 | Out-Null; Press 'Ctrl+H' 900 | Out-Null; $b=[Windows.Forms.Clipboard]::GetText()
+  $m=($a -split "`n"|Select-Object -Last 1).Trim(); $x=($b -split "`n")|ForEach-Object{$_.Trim()}|Where-Object{$_}; ($x|Select-Object -Last (2*$Keys.Count+4)) -join ' | ' }
+ function Reads($what,$on){ $s=if($on){'Logging is on'}else{'Logging is paused'}; $no=if($on){'Logging is paused'}else{'Logging is on'}
+  $h=Heard 'Up'; "    status: $h"; Check "$what`: status" (($h -split ' \| ' | Where-Object { $_ -match 'Logging is' } | Select-Object -Last 1) -match $s)
+  $h=Heard 'Down'; "    button: $h"; Check "$what`: button" (($h -split ' \| ' | Where-Object { $_ -match '(Pause|Start) logging' } | Select-Object -Last 1) -match $(if($on){'Pause logging'}else{'Start logging'})) }
+ Fake '2026-12-24'; Fake '2026-12-25'; Fake '2026-12-26'
+ Open; Press 'B'; foreach($i in 1..4){ Press 'Enter' 2000; Reads "round $i, paused" $false; Press 'Enter' 2000; Reads "round $i, started" $true }
+ Press 'Esc' 1500; Press 'Insert+Space' 700; Press 'Alt+H' 1500; $null=$j.RunScript('SpeechLogControl'); Start-Sleep 5; Press 'Ctrl+Home' 700; Press 'B' 700; Press 'Enter' 2000; Reads 'opened while paused, started' $true
+ # Check boxes stay checked through the pause key, and not through opening the page again.
+ To 'X' 'December 25'; Press 'Space'; Press 'Insert+Space' 700; Press 'Alt+H' 3500; Press 'Insert+Space' 700; Press 'Alt+H' 4500
+ To 'X' 'December 25'; Check 'still checked after the pause key, twice' ($said -match 'December 25, 2026 check box checked'); To 'X' 'December 24'; Check 'and only that one' ($said -match 'not checked')
+ # A log that went away behind the page.
+ Remove-Item "$dir\2026-12-26.txt"; foreach($i in 1..12){ Press 'Shift+Tab' 700; if($said -match 'December 26, 2026, .* Link'){break} }; Press 'Enter' 4500
+ Check 'a missing log is said' ($said -match 'no longer there'); Check 'the page stays in front' ([K]::Front() -eq $title); Check 'and the log is off the list' ((Text) -notcontains 'Select December 26, 2026')
+ To 'X' 'December 25'; Check 'and the selection is kept' ($said -match 'December 25, 2026 check box checked')
+ Press 'Esc' 1500; Open; To 'X' 'December 25'; Check 'opening the page again starts with nothing checked' ($said -match 'not checked'); Press 'Esc' 1500
 }
 Check "the viewer's own address is never spoken ($leaks)" ($leaks -eq 0)
 "$Part`: $good passed, $bad failed"

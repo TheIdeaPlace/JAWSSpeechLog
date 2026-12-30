@@ -81,6 +81,10 @@ History uses. The page is HTML, so it has a real button, check boxes and links.
   own text. The page is built again after a delete, when its key is pressed again, and when the
   pause key was used while it was open. In that last case it waits until the page is in front,
   because building it brings it to the front.
+- The button changes its text 300 ms after it calls JAWS. When the text changed at the same moment,
+  JAWS kept reading the old text, "Logging is on", after a pause.
+- The page keeps the checked days in `window.name`, so they stay checked when it's built again
+  after the pause key or a missing log. Opening the page with its key starts with none checked.
 - The page has a title. Without one, JAWS can read out the viewer's address for the page, which
   holds the whole page as code.
 - JAWS ignores a call from a page that is longer than about 250 characters. So the selection goes
@@ -130,7 +134,7 @@ count. `viewer\SpeechLogViewer.Tests` holds the parser tests (`dotnet test`).
 ## Testing JAWS Speech Log Control
 
 `tests\control.ps1` runs in a test VM with JAWS running, elevated, once each with `-Part main`,
-`delete`, `edge`, `safety`, `many`, `guard` and `lock`. `guard` needs `GuardPage.jss` beside it. It clears the log folder, so never run it on a PC in use. Keys sent from a
+`delete`, `edge`, `safety`, `many`, `guard`, `lock` and `read`. `guard` needs `GuardPage.jss` beside it. It clears the log folder, so never run it on a PC in use. Keys sent from a
 program that isn't elevated don't reach JAWS in the Results Viewer.
 
 ## Running the script tests

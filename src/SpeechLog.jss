@@ -297,7 +297,7 @@ SpeechLogFlush()
 ; Only when the page is in front, because building it brings it to the front, over what the user is doing.
 if SpeechLog_PageStale && !IsSecureDesktop()
 && GetWindowName(GetForegroundWindow()) == SpeechLog_ControlTitle && !SpeechLogControlIsAsking() then
-	SpeechLogControlShow("")
+	SpeechLogControlShow("", true)
 endIf
 endFunction
 
@@ -465,7 +465,8 @@ endFunction
 ; address for the page, which holds the whole page as code. The reload and back keys are turned off: they bring back
 ; an older page, or a Windows prompt about an app for the page's address.
 ; result is what the last delete did. It's on the page too, in case reading the page cuts the message off.
-void function SpeechLogControlShow(string result)
+; keep is true when the logs that were checked should stay checked. The page keeps them in window.name.
+void function SpeechLogControlShow(string result, int keep)
 var string status
 SpeechLog_PageStale = false
 if !SpeechLogGetFileSystem() then
@@ -495,12 +496,15 @@ UserBufferAddTextResultsViewer("<h1 id='slTitle'>" + SpeechLog_ControlTitle + "<
 	+ "var state=function(){get('slStatus').textContent=paused?'Logging is paused.':'" + status + "';get('slSwitch').textContent=paused?'Start logging':'Pause logging'};"
 	+ "[].slice.call(list.children).sort(function(a,b){return a.id<b.id?1:-1}).forEach(function(row){list.appendChild(row);row.querySelector('a').href=link('SpeechLogControlOpen',row.id)});"
 	+ "if(!list.children.length){list.hidden=get('slDelete').hidden=true;get('slNone').hidden=false}"
-	+ "get('slSwitch').onclick=function(){if(busy(700))return;location.href=link('SpeechLogControlSwitch',paused?'start':'pause');paused=!paused;state()};"
+	+ "get('slSwitch').onclick=function(){if(busy(700))return;location.href=link('SpeechLogControlSwitch',paused?'start':'pause');setTimeout(function(){paused=!paused;state()},300)};"
 	+ "get('slDelete').onclick=function(){if(busy(700+list.children.length*2))return;var marks=[].slice.call(list.querySelectorAll('input')).map(function(){return 'n'});"
 	+ "[].slice.call(list.querySelectorAll('input:checked')).forEach(function(box){marks[box.value-1]='y'});"
 	+ "var parts=marks.join('').match(/.{1,180}/g),picked=list.querySelectorAll('input:checked').length;"
 	+ "parts.forEach(function(part,place){setTimeout(function(){location.href=start+'SpeechLogControlDelete(\"'+part+'\",'+place+','+parts.length+','+picked+'," + IntToString(SpeechLog_PageNumber) + ")'},place*300)})};"
 	+ "document.addEventListener('keydown',function(e){if(e.key=='F5'||e.key.indexOf('Browser')==0||(e.ctrlKey&&e.key.toLowerCase()=='r')||(e.altKey&&(e.key=='ArrowLeft'||e.key=='ArrowRight')))e.preventDefault()});"
+	+ "var saved=" + IntToString(keep) + "&&window.name.indexOf('SpeechLog:')==0?window.name.substring(10).split(','):[];"
+	+ "var save=function(){window.name='SpeechLog:'+[].slice.call(list.querySelectorAll('input:checked')).map(function(box){return box.id.substring(1)}).join(',')};"
+	+ "saved.forEach(function(day){var box=get('c'+day);if(box)box.checked=true});save();list.addEventListener('change',save);"
 	+ "state()})()</script>")
 endFunction
 
@@ -521,7 +525,7 @@ SpeechLogCheckPause()
 ; The page is about to be built, so SpeechLogPoll needn't.
 SpeechLog_PageStale = false
 SpeechLogPoll()
-SpeechLogControlShow("")
+SpeechLogControlShow("", false)
 endScript
 
 void function SpeechLogControlSwitch(string want)
@@ -547,6 +551,8 @@ path = SpeechLogDayFile(day)
 if StringLength(path) && fso.FileExists(path) then
 	SpeechLogOpenFile(path)
 else
+	; Built again without that log, which also keeps the page in front.
+	SpeechLogControlShow("", true)
 	SayMessage(ot_error, "That log is no longer there")
 endIf
 endFunction
@@ -599,7 +605,7 @@ endIf
 if page != SpeechLog_PageNumber then
 	if place + 1 == parts then
 		SayMessage(ot_error, "That page was out of date, so nothing was deleted")
-		SpeechLogControlShow("That page was out of date, so nothing was deleted.")
+		SpeechLogControlShow("That page was out of date, so nothing was deleted.", false)
 	endIf
 	return
 endIf
@@ -683,9 +689,9 @@ if keptCount then
 	endIf
 	; A message box, so it can't be missed: the user has to know that a log is still there.
 	ExMessageBox(result + ".", SpeechLog_QuestionTitle, MB_OK|MB_ICONWARNING)
-	SpeechLogControlShow(result + ".")
+	SpeechLogControlShow(result + ".", false)
 	return
 endIf
-SpeechLogControlShow(result + ".")
+SpeechLogControlShow(result + ".", false)
 SayMessage(ot_status, result)
 endFunction

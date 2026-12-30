@@ -542,17 +542,21 @@ endFunction
 
 void function SpeechLogControlOpen(string day)
 var object fso, string path
-if SpeechLogKeysBlocked() then
+if SpeechLogControlIsAsking() || SpeechLogKeysBlocked() then
 	return
 endIf
 SpeechLogPoll()
 fso = SpeechLogGetFileSystem()
+if !fso || !fso.FolderExists(SpeechLogGetFolder()) then
+	SayMessage(ot_error, "The speech log can't be opened right now")
+	return
+endIf
 path = SpeechLogDayFile(day)
 if StringLength(path) && fso.FileExists(path) then
 	SpeechLogOpenFile(path)
 else
 	; Built again without that log, which also keeps the page in front.
-	SpeechLogControlShow("", true)
+	SpeechLogControlShow("That log is no longer there.", true)
 	SayMessage(ot_error, "That log is no longer there")
 endIf
 endFunction
